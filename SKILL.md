@@ -1,123 +1,134 @@
 ---
 name: functional-reading
-description: Functional-reading 專案的完整工作手冊。當使用者說「開始更新」「做成 HTML」「上線 / push」「照片轉 3D」「即時調版面」等，讀本檔照對應流程做。涵蓋：list 連結整理、HTML 說明頁與互動 demo 生成、總覽首頁、GitHub Pages 發布、commit 標題/描述產生、原創小工具。
+description: Functional-reading 專案的跨裝置／跨 AI 交接手冊。本檔是唯一最新事實來源，讓別的裝置或別的 AI 框架「只讀這一份」就能完整掌握並接手。涵蓋：repo 定位、list 連結整理工作流、HTML 說明頁與互動 demo 生成、總覽首頁、GitHub Pages 發布、commit 訊息、原創小工具、各子資料夾用途。
 ---
 
-# Functional-reading 專案手冊
+# Functional-reading 交接手冊
 
-一個「閱讀網路工具 → 整理成筆記＋可展示網頁 → 發布到 GitHub Pages」的專案，另含幾個自製小工具。
+> 本檔 = 跨裝置／跨 AI 的交接文件、唯一最新事實來源。換電腦、換 AI 框架（Claude Code / Codex / Cursor…）接手本專案前，只讀這一份即可完整掌握。與實檔衝突時以實檔為準，並回來更正本檔。
+> 本檔最後以實檔對照更新於 2026-11-16。
 
+## GitHub About（倉庫一句話描述）
+
+收藏／實測網路上各種 AI・前端・3D 工具的筆記集：每個工具一個資料夾（README 筆記＋自製 index.html 說明／互動 demo 頁），另含幾個原創小工具，整站以 GitHub Pages 發布成卡片牆。
+
+---
+
+## 1. 定位
+
+- 這是一個**「收藏／索引」型的靜態網站專案**，不是單一可執行應用程式。
+- 工作循環：在 Threads／GitHub 上看到工具 → 把網址丟進 `list.txt` → 逐則讀懂（含留言）→ 用自己的話整理成 `README.md` 筆記 ＋ 自製 `index.html` 說明／互動頁 → 更新根目錄總覽首頁 → 推上 GitHub，由 GitHub Pages 自動發布。
+- `list.txt` 的角色＝**待整理的原始連結清單（收件匣）**，不是程式輸入；整理完的成果是各子資料夾。
+- 另含少數**原創小工具**（photo-to-3d、euphorbia-3d、ascii-ocean、pixel-koi），是真正可在瀏覽器執行的單檔網頁。
 - GitHub repo：`https://github.com/jzx0930/Functional-reading`（branch `main`）
 - 線上網站（GitHub Pages）：`https://jzx0930.github.io/Functional-reading/`
-- 每個工具一個資料夾，內含 `README.md`（筆記）＋ `index.html`（說明／展示頁）。
+
+## 2. 技術棧與架構
+
+- 純前端、**無建置、無後端、無套件安裝**。每個頁面都是自足（single-file）的 `index.html`（內嵌 CSS/JS）。
+- 互動 demo 用原生 CSS / Canvas / WebGL；3D 用 Three.js r128（CDN：`https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js`），自寫 pointer 拖曳旋轉＋wheel 縮放，不依賴 OrbitControls。
+- photo-to-3d 另用瀏覽器內 AI 深度推論（Depth Anything，`@huggingface/transformers` from jsdelivr）。
+- 發布：GitHub Pages（Source＝`main` / root）。推上去 1–2 分鐘後更新。
+- 本機輔助：幾支 Windows `.bat`（見第 5 章）。`.bat` 必須純 ASCII、不要用括號區塊、用 `goto`/label——中文＋全形括號會被 cmd 系統編碼吃掉引號導致指令被拆。
+
+## 3. 目錄結構
+
+根目錄檔案：
+- `index.html` — 總覽首頁（卡片牆，分類分區＋即時搜尋）。
+- `README.md` — GitHub 首頁用的總覽與工具索引表。
+- `SKILL.md` — 本交接手冊（**不推上版控**，見第 12 章）。
+- `list.txt` — 待整理連結收件匣；`list.txt.bak` — 舊備份。
+- `.gitignore`、`push.bat`（一鍵推送）、`install-img2threejs.bat`、`start-img2threejs-workspace.bat`、`open-photo-to-3d.bat`。
+
+子資料夾（每個一個工具，內含 `README.md`＋`index.html`；共 38 個），依首頁分類分組：
+
+- **原創小工具（本人做的，可直接玩）**：`photo-to-3d`（照片→可旋轉 3D，可匯出 .obj）、`euphorbia-3d`（照片重建的程序化多肉）、`ascii-ocean`（純字元水下場景）、`pixel-koi`（像素錦鯉動態桌布）。
+- **前端 UI / 動效元件**：`21st-dev`、`amicro`、`animata`、`icon-animator`、`feralui-gradients`、`thinking-orbs`、`scroll-world`、`vue-bits`、`aether-css`、`sticker-forge`、`mingcute-icons`。
+- **AI × 3D / 創意網頁**：`blender-mcp`、`ghostpoly-ai`、`nature-web-threejs-gsap`、`paper-roll-threejs`、`higgsfield-mcp`、`aetherforge-pixel-ai`、`editorial-vision-studio`、`img2threejs`、`multi-agent-cad`。
+- **AI Coding / Agent / Skills**：`codebase-memory-mcp`、`curated-codex-skills`、`mattpocock-skills`、`fable-method`、`taste-skill`、`claude-code-ios-simulator`、`poolside-laguna`、`runcat-neo`、`codex-web-to-video`。
+- **建站 / 部署 / 資源**：`ai-studio-publish`、`ai-site-build-deploy`、`awesome-list`、`agavedex`。
+- **未掛進首頁的資料夾**：`order-page`（純靜態購物車／貨到付款結帳測試頁，尚未接後台，未列入總覽；見第 6 章）。
+
+> 這些子資料夾絕大多數是**外部工具的筆記頁**（介紹別人的 repo／服務），不是本專案自己的程式。只有「原創小工具」那組是自製可執行網頁。
+
+## 4. 功能總覽
+
+- **總覽首頁**：卡片牆，分類分區，依 `data-k` 關鍵字＋內文即時搜尋，空區自動隱藏；原創小工具專區置頂。
+- **每個工具頁**：頂部返回總覽連結＋標題＋分類 tag＋一句話；卡片式 section；互動類有可玩 demo，服務類用「圖片位＋開啟官網/GitHub 連結」（GitHub/Google/Threads 多禁 iframe，故不用 iframe）；底部「資料來源」（官網/GitHub＋貼文＋擷取日期）。
+- **原創小工具**：真正的互動應用（3D 檢視、匯出 .obj/PNG、Canvas 動畫等）。
+
+## 5. 如何在新環境跑起來
+
+- 看網站：直接雙擊任一 `index.html` 以瀏覽器開啟即可（純靜態），或開線上版 `https://jzx0930.github.io/Functional-reading/`。
+- 發布更新：雙擊根目錄 **`push.bat`**（`git add -A` → `commit` → `push`），或用 GitHub Desktop 手動推。
+- `open-photo-to-3d.bat`：用預設瀏覽器開 `photo-to-3d/index.html`。
+- `install-img2threejs.bat`：把外部 skill img2threejs clone 進 `~/.claude/skills/`（需 git、Python 3.10+）。
+- `start-img2threejs-workspace.bat`：在 `~/Documents/GitHub/my-3d` 開 Claude Code 工作區。
+- 不需要安裝任何套件或執行建置。
+
+## 6. 未啟用／未使用的功能與資產
+
+- `order-page/`：購物車＋貨到付款結帳頁，**尚未接後台**（送出只顯示訂單摘要預覽），也**未掛進首頁卡片牆**。屬實驗／暫存資產。
+- `list.txt.bak`：舊版連結備份，僅留存用。
+- `list.txt` 末端可能有被截斷／帶追蹤參數／重複的網址（整理時以 post ID 判重並清理）。
+
+## 7. 不納入版控的內容與原因
+
+- `SKILL.md`（本檔）：交接文件，不污染對外 repo（見第 12 章），已列入 `.gitignore`。
+- 其餘內容基本都要推（這就是要發布的網站）。目前 `.gitignore` 僅排除 `SKILL.md`。
+- 注意：子資料夾 `img2threejs`、`multi-agent-cad` 等只是**筆記頁**，不含上游完整原始碼。
+
+## 8. 機密與外部相依
+
+- 本專案**不含任何金鑰或機密檔**（純靜態網站）。
+- 外部相依（執行期由瀏覽器抓 CDN）：Three.js（cdnjs）、`@huggingface/transformers`（jsdelivr，photo-to-3d 用）。
+- 發布相依：GitHub 帳號（`jzx0930`）＋ GitHub Pages。
+
+## 9. 慣例與雷區
+
+- 語言：中文為主，指令／程式碼保留原文；資料夾用工具原名（kebab-case），檔名小寫。
+- README 最上方那行必須是「開啟 HTML」的 **Pages 絕對網址**（相對路徑在 github.com 只會顯示原始碼，不會渲染）。
+- 讀 Threads 貼文：純 JS 渲染，`web_fetch` 會空白，**必須用瀏覽器工具**（Claude in Chrome：`tabs_context` → `navigate` → `get_page_text`）。**務必讀留言區**（常有安裝指令、官方步驟、反面觀點、相關工具、demo）。
+- `.bat` 一律純 ASCII、用 `goto`/label，不要中文＋全形括號。
+- 在沙箱環境**無法**代為 push（沒有使用者 GitHub 憑證、沙箱對 GitHub 網路被擋 403），也無法用 `file://` 開本機檔——要驗證頁面就用視覺化 widget 即時渲染給使用者看。
+
+## 10. 當前狀態
+
+- 規模：約 84 個檔案、38 個工具子資料夾。
+- 近期新增：`aether-css`、`aetherforge-pixel-ai`、`agavedex`、`ascii-ocean`、`codex-web-to-video`、`editorial-vision-studio`、`icon-animator`、`mingcute-icons`、`multi-agent-cad`、`order-page`、`pixel-koi`、`sticker-forge` 等（原 SKILL.md 的 2026-07-23 清單已過時，本檔已更正）。
+- 待辦／注意：`order-page` 未掛首頁且未接後台；`list.txt` 尾端有未整理連結。
+
+## 11. 推庫策略（只推必要）
+
+- 要推：首頁、各工具 `index.html`／`README.md`、`list.txt`、`.bat`、`.gitignore`。
+- 不推：`SKILL.md`。
+- 流程：改本機來源檔 → `push.bat` 或 GitHub Desktop → Pages 1–2 分鐘後更新。首次需在 GitHub → Settings → Pages → Source 選 `main` / root 存一次。
+
+## 12. SKILL.md 不要推
+
+本檔是跨裝置／跨 AI 的交接文件，只在本機與各裝置間同步，**不要推上 GitHub**（避免污染對外網站 repo）。已加入 `.gitignore` 的 `SKILL.md`。若換裝置，單獨複製本檔即可。
+
+## 13. API / 外部網站：帳號與內容
+
+- GitHub 帳號 `jzx0930`（repo `Functional-reading`、GitHub Pages 發布者）。
+- 無需任何 API 金鑰。外部資源皆為公開 CDN（Three.js、HuggingFace transformers）。
+- 各工具頁所介紹的外部服務（Higgsfield、FeralUI、21st.dev、DashScope/Gemini 等）屬「被介紹對象」，本專案本身不呼叫其 API。
 
 ---
 
-## A. 「開始更新」：整理 list.txt 連結
+## 維護規則
 
-觸發詞：**開始更新 / 更新 / 掃一次 list**。
+- 每次改動（新增工具、改首頁、改流程）後，回來更新第 3／4／10 章與日期。
+- 數字、路徑、分類以實檔為準；發現本檔與實檔不符，先更正本檔再繼續。
+- 保持「只讀這一份就能接手」——新資訊寫進對應章節，不要另開文件。
 
-1. 讀 `list.txt`：`tr -d '\r'` 去 CRLF → 抓 `https://` 開頭 → `sed 's/?.*//'` 去追蹤參數 → 去重。忽略截斷／壞掉的網址（抓 post ID 判斷）。
-2. 逐一閱讀：
-   - **GitHub**：直接讀 repo。
-   - **Threads**：純 JS 渲染，`web_fetch` 會空白，**必須用 Claude in Chrome**：`tabs_context_mcp{createIfEmpty}` → `navigate` → `get_page_text`。擴充功能沒連線就請使用者開側邊欄登入。
-   - **⚠️ 一定要讀留言區**：常有安裝指令、官方步驟、反面觀點、相關工具、demo 連結，都要寫進 README。
-3. 判斷該貼文主打的工具 → 以 **kebab-case 功能命名**建資料夾。已存在就比對補充（尤其留言）。
-4. 寫 `README.md`（見 C 節模板），最上方加 Pages 開啟連結。
-5. 若使用者要，順手生成 `index.html`（見 B 節）並更新首頁卡片（D 節）。
-6. 回報表格：連結 → 資料夾 → 狀態（新建／已存在補充／無效跳過）。指出重複行／壞網址並問是否清理。
+## 建議 commit 訊息（供推送非 SKILL 變更時參考）
 
----
-
-## B. 生成 index.html 說明頁
-
-每個工具資料夾放一個自足（single-file）的 `index.html`。兩種類型：
-
-### B1. 互動 demo 類（元件／動效工具）
-親手用 CSS/JS/Canvas 或 Three.js 寫出可玩的 demo（拖桿、hover、旋轉…）。例：漸層產生器、思考球體、微互動按鈕、捲動視差、跑貓、shader lines、飄葉、Three.js 模型。
-- Three.js 從 `https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js` 載入。
-- 自己寫 pointer 拖曳旋轉 + wheel 縮放（不依賴 OrbitControls）。
-
-### B2. 工具/服務類（GitHub/官網型）
-說明排版 + 官網/GitHub 連結按鈕 + **圖片位**：
-```html
-<div class="prev"><img src="preview.png" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">
-<div class="ph">把截圖命名為 preview.png 放進本資料夾即可顯示</div></div>
 ```
-（GitHub、Google、Threads 多半禁止 iframe，所以用「圖片位 + 開啟連結」而非 iframe。）
-
-### 共用視覺規範
-- 頂部：返回總覽連結 `<a href="../index.html">← 返回總覽</a>`、標題、分類 tag 膠囊、一句話 lead。
-- 卡片式 section，`h2` 前面加一條主色小色塊。
-- 用 CSS 變數定主色，每個工具可換色系。含「資料來源」段（官網/GitHub + 貼文 + 擷取日期）。
-
----
-
-## C. README.md 模板
-
-```markdown
-> 📄 **[👉 開啟互動說明頁（index.html）](https://jzx0930.github.io/Functional-reading/<資料夾>/index.html)**
-
-# <工具名稱>
-
-- 連結：<GitHub 或官網>
-- 分類：<...>
-- 一句話用途：<...>
-- 來源貼文：Threads [@帳號](URL)（瀏覽數）
-
-## 它是什麼 / 主要功能 / 安裝或使用 / 注意事項（含留言正反觀點）/ 相關 / 資料來源
+Summary: docs: refresh project handoff notes and overview
+Description:
+- 更新工具清單與分類（新增 aether-css、ascii-ocean、pixel-koi、multi-agent-cad 等）
+- 標註 order-page 為未掛首頁的實驗頁
+- 整理 list.txt 待處理連結
+（註：SKILL.md 本身已 gitignore，不會進此 commit）
 ```
-README 最上方那行是「開啟 HTML」的 **Pages 絕對網址**（這樣在 GitHub 網站上點也能開渲染頁；相對路徑在 github.com 只會顯示原始碼）。
-
----
-
-## D. 總覽首頁 index.html（卡片牆）
-
-- 放在專案根目錄，分類分區（原創小工具 / 前端動效 / AI×3D / AI Coding / 建站資源）。
-- 每張卡片連到 `資料夾/index.html`，含 emoji、名稱、一句話、分類 tag；互動頁加「互動」badge。
-- 有即時搜尋（依 `data-k` 關鍵字 + 內文過濾），空區自動隱藏。
-- **原創小工具專區**放在最上面，收錄我為使用者做的工具（photo-to-3d、euphorbia-3d…）。
-
----
-
-## E. 發布到 GitHub Pages
-
-線上網址只是 repo 的副本：**改本機來源檔 → 推上去 → Pages 1–2 分鐘後更新**。首次要在 GitHub → Settings → Pages → Source 選 `main` / `root` 存檔一次。
-
-### E1. push.bat（一鍵）
-專案根目錄的 `push.bat`：`git add -A` → `git commit` → `git push`。
-- **.bat 必須純 ASCII 英文、不要用括號區塊**（用 `goto`/label）。中文＋full-width 括號會被 cmd 的系統編碼吃掉引號，導致 `-m` 被拆、中文被當指令執行。
-
-### E2. GitHub Desktop（使用者偏好）
-使用者也會用 GitHub Desktop 手動推。**每次改完，我要主動給可貼上的：**
-- **Summary（標題）**：一行、簡潔。
-- **Description（描述）**：條列這次改了什麼。
-使用者貼進左下欄位 → Commit to main → Push origin。
-（若顯示「0 changed files / No local changes」＝已被 push.bat 提交過，確認右上角沒待 Push 即為完成。）
-
-我（在此環境）**無法**幫忙 push：沒有使用者 GitHub 憑證，且沙箱對 GitHub 網路被擋（403）。也無法用 `file://` 在瀏覽器開本機檔（navigate 會強制加 https）——要驗證頁面就用視覺化 widget 即時渲染給使用者看。
-
----
-
-## F. 原創小工具（我為使用者做的）
-
-- **photo-to-3d/**：上傳照片 → Three.js 生成可旋轉立體。兩種深度：亮度即時、AI 深度（Depth Anything，`@huggingface/transformers` from jsdelivr，瀏覽器內跑）。可匯出 .obj / PNG。
-- **euphorbia-3d/**：由使用者提供的棒球球多肉照片，程序化重建的 Three.js 模型（8 縱稜、程序化貼圖、黑盆礫石）。可旋轉／線框／匯出 .obj。
-- 流程：使用者傳照片 → 我看圖寫 Three.js 程序化模型 → 用視覺化 widget 即時預覽驗證 → 存成 viewer 頁 → 加進首頁「原創小工具」→ 給 commit 訊息讓使用者推。
-- 相關另有獨立 skill：**live-layout-editor**（拖桿即時調版面，把版面數值抽成 CSS 變數）。
-
----
-
-## G. img2threejs（外部 skill，已在使用者本機安裝）
-
-img2threejs 是給 Claude Code / Codex / OpenCode 的 skill（非 app）。安裝：`git clone https://github.com/img2threejs/img2threejs.git ~/.claude/skills/img2threejs`（Windows 一鍵：`install-img2threejs.bat`）。在 Claude Code 附物件圖執行 `/img2threejs ...`。需 Python 3.10+（標準庫）。
-
----
-
-## H. 現有資料夾（截至 2026-07-23）
-
-原創：photo-to-3d、euphorbia-3d。
-外部工具：21st-dev、amicro、animata、icon-animator、feralui-gradients、thinking-orbs、scroll-world、vue-bits、blender-mcp、ghostpoly-ai、nature-web-threejs-gsap、paper-roll-threejs、higgsfield-mcp、img2threejs、codebase-memory-mcp、curated-codex-skills、mattpocock-skills、fable-method、taste-skill、claude-code-ios-simulator、poolside-laguna、runcat-neo、ai-studio-publish、ai-site-build-deploy、awesome-list。
-
-## 備註
-本檔為專案內工作說明文件，供讀取後執行；非已註冊的系統 skill。
