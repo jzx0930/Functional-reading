@@ -1,0 +1,471 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pixel Turtle — 像素澤龜</title>
+<style>
+  :root{ --bg:#0e1e16; --fg:#86a08c; }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;background:var(--bg);overflow:hidden}
+  body{cursor:default}                      /* 鼠標永遠顯示 */
+  #c{display:block;width:100%;height:100%;image-rendering:pixelated}
+  #hud{position:fixed;left:20px;bottom:18px;z-index:5;pointer-events:none;
+    font:400 11px/1.9 ui-monospace,Menlo,Consolas,monospace;color:var(--fg);
+    letter-spacing:.07em;opacity:0;transition:opacity .5s;text-shadow:0 1px 3px rgba(0,0,0,.8)}
+  #hud.on{opacity:.70}
+  #hud b{color:#cfe0e6;font-weight:600}
+  #tag{position:fixed;right:20px;top:16px;z-index:5;pointer-events:none;
+    font:400 10px/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.24em;
+    color:var(--fg);opacity:0;transition:opacity .5s}
+  #tag.on{opacity:.45}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="tag">pixel pond turtle</div>
+<div id="hud"><b>點烏龜</b> 牠會掙扎　<b>空白</b> 暫停　<b>+ −</b> 像素大小　<b>C</b> 配色　<b>B</b> 景深　<b>R</b> 重新放　<b>H</b> 隱藏</div>
+
+<script>
+(() => {
+"use strict";
+const cv=document.getElementById("c"), ctx=cv.getContext("2d",{alpha:false});
+const hud=document.getElementById("hud"), tag=document.getElementById("tag");
+
+let CELL=3, PAUSED=false, BLUR_ON=true, THEME=0;
+const THEMES=[
+  { bg:[14,30,22],   fg:"#86a08c" },     // 池水（偏綠）
+  { bg:[196,214,218], fg:"#44565c" }     // 淺水
+];
+// 海龜體色
+// 五種澤龜殼型（底色 / 受光 / 盾縫 / 緣盾 / 紋路色）
+// ── 14 種殼紋（照參考照片歸納出 7 種「紋路機制」，不只是換顏色）──
+//   pat: 0 素面  1 放射條紋  2 同心年輪  3 斑塊  4 淺心  5 斑駁  6 羽狀放射
+const MORPHS=[
+  { n:"金褐稜脊",   base:[138,104, 48], lit:[196,156, 78], seam:[ 62, 44, 18], marg:[112, 84, 38], mark:[228,196,110], keel:1.6, pat:0, pc:0.00, ps:1.0, outline:0.55 },
+  { n:"墨綠厚縫",   base:[ 54, 96, 54], lit:[ 84,140, 80], seam:[ 16, 32, 16], marg:[ 42, 76, 42], mark:[122,176,112], keel:0.3, pat:0, pc:0.00, ps:1.0, outline:1.00 },
+  { n:"琥珀放射紋", base:[146, 96, 34], lit:[200,146, 56], seam:[ 52, 32, 12], marg:[118, 76, 28], mark:[ 46, 28, 10], keel:0.5, pat:1, pc:0.85, ps:1.4, outline:0.50 },
+  { n:"幼綠淺心",   base:[ 72,112, 56], lit:[104,152, 78], seam:[ 26, 44, 22], marg:[ 56, 90, 44], mark:[158,198,122], keel:0.4, pat:4, pc:0.75, ps:1.0, outline:0.75 },
+  { n:"黑底白羽",   base:[ 34, 32, 28], lit:[ 58, 54, 46], seam:[ 20, 19, 16], marg:[ 28, 26, 23], mark:[226,220,196], keel:0.3, pat:6, pc:0.95, ps:1.2, outline:0.25 },
+  { n:"灰綠斑駁",   base:[ 94,104, 86], lit:[128,140,114], seam:[ 52, 58, 46], marg:[ 78, 86, 70], mark:[150,160,128], keel:0.5, pat:5, pc:0.55, ps:2.2, outline:0.45 },
+  { n:"黑底橘斑",   base:[ 32, 30, 26], lit:[ 54, 50, 42], seam:[ 18, 17, 14], marg:[ 26, 25, 21], mark:[226,142, 36], keel:0.4, pat:3, pc:0.90, ps:1.6, outline:0.30 },
+  { n:"紅褐稜脊",   base:[132, 74, 44], lit:[186,112, 68], seam:[ 58, 30, 18], marg:[104, 56, 32], mark:[214,150, 96], keel:1.8, pat:0, pc:0.00, ps:1.0, outline:0.55 },
+  { n:"鋸齒背稜",   base:[ 94,104, 72], lit:[138,150,106], seam:[ 40, 46, 30], marg:[ 70, 78, 52], mark:[168,180,128], keel:2.4, pat:0, pc:0.00, ps:1.0, outline:0.55 },
+  { n:"淺褐深縫",   base:[198,178,132], lit:[232,218,176], seam:[ 52, 42, 26], marg:[158,142,102], mark:[242,234,202], keel:0.2, pat:0, pc:0.00, ps:1.0, outline:1.00 },
+  { n:"近黑淺緣",   base:[ 42, 42, 38], lit:[ 70, 68, 58], seam:[168,160,124], marg:[ 32, 32, 28], mark:[184,176,140], keel:0.6, pat:0, pc:0.00, ps:1.0, outline:1.00 },
+  { n:"黃綠年輪",   base:[122,134, 58], lit:[166,178, 86], seam:[ 48, 54, 22], marg:[ 98,108, 46], mark:[214,222,140], keel:0.6, pat:2, pc:0.70, ps:1.8, outline:0.55 },
+  { n:"橄欖素面",   base:[ 86, 92, 60], lit:[118,126, 82], seam:[ 44, 48, 30], marg:[ 68, 74, 48], mark:[146,154,102], keel:0.4, pat:0, pc:0.00, ps:1.0, outline:0.40 },
+  { n:"深褐放射",   base:[ 74, 54, 36], lit:[108, 80, 52], seam:[ 34, 24, 16], marg:[ 60, 44, 28], mark:[196,166,110], keel:0.7, pat:1, pc:0.70, ps:1.1, outline:0.45 },
+];
+const C_SKIN   =[104,102, 78];   // 四肢與頭
+const C_SKIN_L =[146,142,112];
+const C_MARK   =[176,170,138];
+
+let GW=0,GH=0,oGW=0,oGH=0,D=null,img=null,small=null,sctx=null,bgRow=null;   // D = img.data，直接寫
+function resize(){
+  cv.width=innerWidth; cv.height=innerHeight;
+  GW=Math.max(40,Math.ceil(cv.width/CELL)); GH=Math.max(30,Math.ceil(cv.height/CELL));
+  small=document.createElement("canvas"); small.width=GW; small.height=GH;
+  sctx=small.getContext("2d"); img=sctx.createImageData(GW,GH); D=img.data;
+  ctx.imageSmoothingEnabled=false;
+  // 不要在這裡 spawn()！那會把所有烏龜重新擲到隨機位置＝畫面瞬間跳一下。
+  // 改成把既有座標依新舊格數等比例換算，調畫質時畫面是連續的。
+  if(turtles.length && oGW && oGH){
+    const sx=GW/oGW, sy=GH/oGH, sL=Math.min(sx,sy);
+    for(const k of turtles){ k.x*=sx; k.y*=sy; k.L*=sL; k.spMax=0; }
+    spawnMotes();
+  } else { spawn(); }
+  oGW=GW; oGH=GH;
+}
+const mul=a=>()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};
+
+function makeTurtle(seed){
+  const R=mul(seed*7919+31);
+  const depth=R();
+  const L=(0.072+0.045*(1-depth))*Math.min(GW,GH*1.7);   // 殼長（格）
+  return {
+    x:R()*GW, y:R()*GH, hd:R()*6.283,
+    depth, L, seed,
+    spL:(0.17+0.13*(1-depth))*(0.85+R()*0.3),            // 體長/秒
+    v:0, spMax:0, struggle:0, strDir:1,
+    m:null,   // 由 spawn() 洗牌後指派，確保畫面上不重複
+    beat:R()*6.283,                                      // 划水累積相位
+    fq:1.25+R()*1.35,                                    // 游泳週期 0.25–0.80 秒＝1.25–4 Hz（實測）
+    gain:1, glideT:2+R()*4, gliding:0,
+    nA:R()*6.283, nB:R()*6.283, nAs:0.05+R()*0.06, nBs:0.015+R()*0.028,
+    turnAmp:0.07+R()*0.11, turnRate:0, bank:0,
+    R
+  };
+}
+let motes=[];
+function spawnMotes(){
+  const n=Math.round(GW*GH*0.0012); motes=[];
+  for(let i=0;i<n;i++) motes.push({x:Math.random()*GW,y:Math.random()*GH,
+    z:0.25+Math.random()*0.75, ph:Math.random()*6.283, sp:0.25+Math.random()*0.7});
+}
+let turtles=[];
+function spawn(){
+  const n=Math.max(8,Math.min(MORPHS.length,Math.round(GW*GH/9000)));   // 上限＝殼紋種類數
+  turtles=[]; for(let i=0;i<n;i++) turtles.push(makeTurtle(Math.random()*1e6|0));
+  // 洗牌後依序指派殼紋：只要隻數 ≤ 種類數，畫面上就不會有兩隻一樣
+  const order=MORPHS.map((_,i)=>i);
+  for(let i=order.length-1;i>0;i--){ const j=(Math.random()*(i+1))|0; [order[i],order[j]]=[order[j],order[i]]; }
+  turtles.forEach((k,i)=>{ k.m=MORPHS[order[i%order.length]]; });
+  turtles.sort((a,b)=>b.depth-a.depth);
+  spawnMotes();
+}
+
+// ── 灑格 ────────────────────────────────────────────────────────────
+function splat(gx,gy,col,a,blur){
+  if(a<=0.004) return;
+  const X=gx|0, Y=gy|0;
+  if(blur<0.18){
+    if(X<0||Y<0||X>=GW||Y>=GH) return;
+    const i=(Y*GW+X)<<2, ia=1-a;
+    D[i]=D[i]*ia+col[0]*a; D[i+1]=D[i+1]*ia+col[1]*a; D[i+2]=D[i+2]*ia+col[2]*a;
+    return;
+  }
+  const base=a*0.46*(1+blur*0.9);
+  for(let q=0;q<5;q++){
+    const dx=(q===1?-1:q===2?1:0), dy=(q===3?-1:q===4?1:0);
+    const x=X+dx,y=Y+dy; if(x<0||y<0||x>=GW||y>=GH) continue;
+    const aa=q===0?base:base*0.42;
+    if(aa<=0.005) continue;
+    const i=(y*GW+x)<<2, ia=1-aa;
+    D[i]=D[i]*ia+col[0]*aa; D[i+1]=D[i+1]*ia+col[1]*aa; D[i+2]=D[i+2]*ia+col[2]*aa;
+  }
+}
+
+// ── 龜甲輪廓：u 0=前緣 1=後緣，回傳半寬（佔殼長比例）──────────────
+// 澤龜的背甲比海龜圓、後段幾乎不收尖（海龜才是淚滴狀）
+function shellHalf(u){
+  const a=Math.pow(Math.sin(Math.PI*Math.pow(u,0.74)),0.42);
+  return 0.390*a*(1-0.08*Math.pow(u,2.6));
+}
+// 盾甲鑲嵌（Chelonia mydas 實際構造）
+//   脊盾 5 枚（不成對，中央）／肋盾 4 對／緣盾 12 對／頸盾 1 枚
+//   三區的橫向接縫彼此「錯開」，這是俯視看最有辨識度的特徵
+const VERT_B=[0.105,0.275,0.470,0.670,0.870];   // 脊盾分界
+const COST_B=[0.165,0.370,0.580,0.790];         // 肋盾分界（刻意與脊盾錯開）
+function nearAny(u,arr,w){ for(let i=0;i<arr.length;i++) if(Math.abs(u-arr[i])<w) return true; return false; }
+function scuteId(u,v){
+  const av=Math.abs(v);
+  if(av>0.785) return 3;      // 緣盾
+  if(av>0.300) return 2;      // 肋盾
+  return 1;                   // 脊盾
+}
+function isSeam(u,v){
+  const av=Math.abs(v);
+  if(Math.abs(av-0.300)<0.034) return true;   // 脊盾／肋盾縱縫
+  if(Math.abs(av-0.785)<0.030) return true;   // 肋盾／緣盾縱縫
+  if(av<=0.300) return nearAny(u,VERT_B,0.028) || u<0.055;   // 含最前端的頸盾
+  if(av<=0.785) return nearAny(u,COST_B,0.030);
+  // 緣盾 12 對：格子細一倍之後終於切得出來
+  const mm=u*12.0;
+  return Math.abs(mm-Math.round(mm))<0.14;
+}
+// 每一枚盾甲給一點色差，才像真的龜甲而不是印上去的格線
+function scuteTone(u,v,k){
+  const id=scuteId(u,v), av=Math.abs(v);
+  let t = id===1 ? 1.10 : (id===2 ? 1.00 : 0.80);
+  // 中央稜脊：澤龜常有，地圖龜那種甚至是鋸齒狀
+  const keel=k.m.keel*Math.exp(-(av*av)/0.018);
+  t += keel*0.26*(0.6+0.4*Math.sin(u*Math.PI*5.0));
+  return t;
+}
+// 以「盾甲座標」為基礎的紋路：先求出這一格在哪枚盾甲、距盾心的半徑與角度
+function scuteLocal(u,v){
+  const id=scuteId(u,v);
+  const B = id===1?VERT_B:COST_B;
+  let i=0; while(i<B.length && u>B[i]) i++;
+  const u0 = i===0?0:B[i-1], u1 = i<B.length?B[i]:1.0;
+  const cu=(u0+u1)*0.5;
+  const cv = id===1 ? 0 : (v<0?-0.54:0.54);
+  const du=(u-cu)*2.2, dv=v-cv;
+  return { id, idx:i, r:Math.hypot(du,dv), a:Math.atan2(dv,du), span:(u1-u0) };
+}
+function fract(x){ return x-Math.floor(x); }
+function vnoise(x,y){ return fract(Math.sin(x*127.1+y*311.7)*43758.5453); }
+// 回傳 0–1：越接近 1 越該用 mark 色
+function patternValue(u,v,k){
+  const M=k.m; if(M.pc<=0) return 0;
+  const S=scuteLocal(u,v);
+  if(S.id===3) return 0;                       // 緣盾不上紋
+  const ps=M.ps;
+  switch(M.pat){
+    case 1: {  // 放射條紋（琥珀色紅耳龜）
+      const spokes=0.5+0.5*Math.cos(S.a*(7*ps));
+      return Math.pow(spokes,2.4)*Math.min(1,S.r/0.08);
+    }
+    case 2: {  // 同心年輪
+      const rings=0.5+0.5*Math.cos(S.r*(46*ps));
+      return Math.pow(rings,2.0)*Math.min(1,S.r/0.05);
+    }
+    case 3: {  // 斑塊
+      const n=vnoise(Math.floor(u*6*ps)+S.idx*3.1, Math.floor(v*5*ps)+(v<0?7.3:0));
+      return n>0.55 ? Math.min(1,(n-0.55)/0.20) : 0;
+    }
+    case 4: {  // 淺心（每枚盾甲中間淺）
+      return Math.max(0, 1-S.r/(0.085*ps));
+    }
+    case 5: {  // 斑駁
+      const n=vnoise(Math.floor(u*14*ps), Math.floor(v*11*ps));
+      return n>0.62 ? 0.85 : 0;
+    }
+    case 6: {  // 羽狀放射（黑底白羽）
+      const spokes=0.5+0.5*Math.cos(S.a*(9*ps));
+      const jag=0.75+0.5*vnoise(Math.floor(S.a*7), S.idx);
+      return Math.pow(spokes*jag,2.0)*Math.min(1,S.r/0.045);
+    }
+  }
+  return 0;
+}
+
+const tmp=[0,0,0];
+let PX=0, PY=0;
+function drawTurtle(k,t){
+  const cs=Math.cos(k.hd), sn=Math.sin(k.hd);
+  const blur=BLUR_ON?Math.pow(Math.max(0,k.depth-0.35)/0.65,1.3):0;
+  const dim=0.62+0.38*(1-k.depth);
+  const M=k.m;
+  // 投影不配置陣列，直接寫進模組層的 PX/PY（一禎 25 萬次 new Array 會把 GC 拖垮）
+  const P=(lx,ly)=>{ PX=k.x+lx*cs-ly*sn; PY=k.y+(lx*sn+ly*cs)*0.80; };
+
+  // ── 澤龜步態：四肢「前後划水」，對角同步（右前＋左後 / 左前＋右後）──
+  // 划水 40% 時間（撐開蹼推水）、回復 60%（收蹼前伸）
+  function limbPhase(diag){
+    const ph=(k.beat + (diag? Math.PI:0)) % (2*Math.PI);
+    const f=ph/(2*Math.PI);
+    if(f<0.40){ const s=f/0.40; return {pow:true,  s, ext:1.0-0.55*s, open:1.0}; }
+    const s=(f-0.40)/0.60;      return {pow:false, s, ext:0.45+0.55*s, open:0.25};
+  }
+
+  // ── 背甲 ──
+  const US=Math.max(28,Math.round(k.L*1.5));
+  for(let iu=0;iu<=US;iu++){
+    const u=iu/US, hw=shellHalf(u)*k.L;
+    if(hw<=0.02) continue;
+    const VS=Math.max(4,Math.round(hw*1.7));
+    for(let iv=0;iv<=VS;iv++){
+      const v=(iv/VS)*2-1;
+      P((0.5-u)*k.L, v*hw); const gx=PX, gy=PY;
+      const dome=Math.sqrt(Math.max(0,1-v*v))*Math.sin(Math.PI*Math.pow(u,0.8));
+      const sh=(0.80+0.20*dome)*scuteTone(u,v,k)*dim;
+      const seam=isSeam(u,v), id=scuteId(u,v);
+      let col;
+      if(seam){
+        // 淺褐深縫 / 近黑淺緣 這兩型靠「盾甲輪廓」辨識，輪廓強度各不同
+        col = M.outline>0.7 ? M.seam : [ (M.seam[0]+M.base[0])/2|0,(M.seam[1]+M.base[1])/2|0,(M.seam[2]+M.base[2])/2|0 ];
+      } else if(id===3){ col=M.marg; }
+      else {
+        const pv=patternValue(u,v,k);
+        col = pv*M.pc>0.45 ? M.mark : (dome>0.80 ? M.lit : M.base);
+      }
+      tmp[0]=col[0]*sh; tmp[1]=col[1]*sh; tmp[2]=col[2]*sh;
+      splat(gx,gy,tmp,0.97,blur);
+    }
+  }
+  // ── 頭與頸（澤龜頸子長、縮放自如）──
+  const HS=Math.max(12,Math.round(k.L*0.9));
+  const neck=0.52+0.10*Math.sin(k.beat*0.5);
+  for(let i=0;i<=HS;i++){
+    const u=i/HS, lx=k.L*(0.50+u*neck*0.42), hw=k.L*0.108*(1-0.40*u*u);
+    const VS=Math.max(2,Math.round(hw*1.8));
+    for(let j=0;j<=VS;j++){
+      const v=(j/VS)*2-1;
+      P(lx,v*hw); const gx=PX, gy=PY;
+      const sh=(0.58+0.42*Math.sqrt(Math.max(0,1-v*v)))*dim;
+      // 耳後的縱紋（紅耳龜那條）
+      const stripe=(u>0.45&&u<0.85&&Math.abs(Math.abs(v)-0.60)<0.26);
+      const col=stripe?M.mark:C_SKIN;
+      tmp[0]=col[0]*sh; tmp[1]=col[1]*sh; tmp[2]=col[2]*sh;
+      splat(gx,gy,tmp,0.95,blur);
+    }
+  }
+  // ── 四隻蹼足：前後划水（不是上下拍）──
+  const LIMBS=[
+    {lx: 0.26, lz: 0.44, len:0.30, diag:false, fore:true },   // 右前
+    {lx: 0.26, lz:-0.44, len:0.30, diag:true,  fore:true },   // 左前
+    {lx:-0.34, lz: 0.42, len:0.26, diag:true,  fore:false},   // 右後
+    {lx:-0.34, lz:-0.42, len:0.26, diag:false, fore:false},   // 左後
+  ];
+  for(const Lb of LIMBS){
+    const side=Math.sign(Lb.lz);
+    const p=limbPhase(Lb.diag);
+    const rx=Lb.lx*k.L, ry=side*shellHalf(Lb.fore?0.30:0.76)*k.L*0.92;
+    const len=k.L*Lb.len*p.ext;
+    // 划水＝沿體軸前後擺；推水時往後、回復時往前
+    const swing=(p.pow? (0.55-1.25*p.s) : (-0.70+1.25*p.s));
+    const SS=Math.max(10,Math.round(len*1.8));
+    for(let i=1;i<=SS;i++){
+      const s2=i/SS;
+      const lx=rx+len*s2*swing, ly=ry+side*len*s2*0.88;
+      // 蹼：推水時張開（寬）、回復時收起（窄）
+      const wdt=k.L*0.135*(0.45+0.55*p.open)*Math.sin(Math.PI*Math.pow(s2,0.45))*(1+0.9*s2);
+      const VS=Math.max(2,Math.round(wdt*1.8));
+      for(let j=0;j<=VS;j++){
+        const w=(j/VS)*2-1;
+        P(lx+w*wdt*0.75, ly+w*wdt*0.6*side); const gx=PX, gy=PY;
+        const sh=(0.50+0.42*(p.pow?0.95:0.55))*dim*(1-0.16*s2);
+        const col=(s2>0.72)?C_SKIN_L:C_SKIN;
+        tmp[0]=col[0]*sh; tmp[1]=col[1]*sh; tmp[2]=col[2]*sh;
+        splat(gx,gy,tmp,0.92*(1-0.1*s2),blur);
+      }
+    }
+  }
+  // ── 尾巴 ──
+  {
+    const TS=Math.max(8,Math.round(k.L*0.7));
+    for(let i=1;i<=TS;i++){
+      const s2=i/TS, lx=-k.L*(0.50+s2*0.26), wdt=k.L*0.055*(1-s2*0.8);
+      const sway=Math.sin(k.beat*0.5)*k.L*0.05*s2;
+      for(let j=-1;j<=1;j++){
+        P(lx, sway+j*wdt); const gx=PX, gy=PY;
+        tmp[0]=C_SKIN[0]*0.75*dim; tmp[1]=C_SKIN[1]*0.75*dim; tmp[2]=C_SKIN[2]*0.75*dim;
+        splat(gx,gy,tmp,0.85,blur);
+      }
+    }
+  }
+}
+
+function step(k,dt){
+  if(!k.spMax) k.spMax=k.spL*k.L;
+  // 拍幾下、滑一段（海龜上升段常以被動滑翔收尾）
+  k.glideT-=dt;
+  if(k.glideT<=0 && k.gliding<=0){ k.gliding=0.7+k.R()*1.1; k.glideT=2.2+k.R()*2.8; }
+  const glide=k.gliding>0; if(glide) k.gliding-=dt;
+  // 被點到：四肢猛划、身體亂扭、衝一小段
+  if(k.struggle>0){
+    k.struggle-=dt;
+    k.gliding=0;
+    k.beat += 2*Math.PI*k.fq*dt*2.6;                       // 划水頻率飆高
+    k.hd   += k.strDir*(2.4+Math.sin(k.struggle*31.0)*3.2)*dt;
+    k.v     = Math.min(k.spMax*3.2, k.v + k.spMax*5.0*dt);
+  }
+  const gT=(k.struggle>0)?1.0:(glide?0.12:1.0);
+  k.gain+=(gT-k.gain)*Math.min(1,dt*(glide?1.6:4.0));
+  k.beat+=2*Math.PI*k.fq*dt*(0.45+0.55*k.gain);
+
+  const DRAG=0.42;
+  // 推力只在划水的推水段產生（佔週期 40%）
+  const f=((k.beat%(2*Math.PI))/(2*Math.PI));
+  const powering=(f<0.40)||((f+0.5)%1.0<0.40);
+  const thrust=glide?0:(powering?k.spMax*1.35:k.spMax*0.15);
+  k.v+=(thrust-k.v*DRAG)*dt;
+  const vMax=(k.struggle>0)? k.spMax*3.4 : k.spMax*1.6;
+  k.v=Math.max(k.spMax*0.38,Math.min(vMax,k.v));
+
+  k.nA+=dt*k.nAs*6.283; k.nB+=dt*k.nBs*6.283;
+  let target=(Math.sin(k.nA)*0.6+Math.sin(k.nB)*0.4)*k.turnAmp;
+  // 分離：轉向只會「繞」，擠在一起時沒用，所以同時給一個直接推開的位移
+  let sx=0, sy=0;
+  for(const o of turtles){
+    if(o===k) continue;
+    const dx=o.x-k.x, dy=(o.y-k.y)/0.80, d2=dx*dx+dy*dy, rr=(k.L+o.L)*1.9;
+    if(d2<rr*rr && d2>0.01){
+      const d=Math.sqrt(d2), w=(1-d/rr);
+      sx-=dx/d*w; sy-=dy/d*w;
+      const ang=Math.atan2(dy,dx);
+      const diff=((k.hd-ang+Math.PI)%(2*Math.PI))-Math.PI;
+      target+=(diff>0?1:-1)*0.30*w;
+    }
+  }
+  k.sepx=sx; k.sepy=sy;
+  k.turnRate+=(target-k.turnRate)*Math.min(1,dt*1.2);
+  k.hd+=k.turnRate*dt;
+  k.bank+=(Math.max(-1,Math.min(1,k.turnRate/0.35))-k.bank)*Math.min(1,dt*2.2);
+
+  k.x+=Math.cos(k.hd)*k.v*dt + (k.sepx||0)*k.spMax*0.75*dt;
+  k.y+=(Math.sin(k.hd)*k.v + (k.sepy||0)*k.spMax*0.75)*dt*0.80;
+  const m=k.L*0.9;
+  if(k.x<-m){k.x=GW+m;k.y=-m+Math.random()*(GH+2*m);}
+  else if(k.x>GW+m){k.x=-m;k.y=-m+Math.random()*(GH+2*m);}
+  if(k.y<-m){k.y=GH+m;k.x=-m+Math.random()*(GW+2*m);}
+  else if(k.y>GH+m){k.y=-m;k.x=-m+Math.random()*(GW+2*m);}
+}
+
+let last=performance.now(), tt=0;
+// 自動畫質：量實際禎時間，跑不動就把格子調粗、行有餘力再調細
+let fAcc=0, fN=0, AUTO=true, slow=0, fast=0;
+function autoQuality(dt){
+  if(!AUTO) return;
+  // 桌布程式在使用者操作時會降速或暫停，禎時間會出現尖峰。
+  // 單看平均會被尖峰騙到 → 誤判成效能不足 → 調畫質 → 畫面跳。
+  // 所以：丟掉 >0.1s 的離群值，而且要連續三輪都偏慢才動。
+  if(dt>0.10) return;
+  fAcc+=dt; fN++;
+  if(fN<120) return;
+  const avg=fAcc/fN; fAcc=0; fN=0;
+  if(avg>0.034){ slow++; fast=0; } else if(avg<0.011){ fast++; slow=0; } else { slow=0; fast=0; }
+  if(slow>=3 && CELL<6){ CELL=Math.min(6,CELL+0.5); slow=0; resize(); }
+  else if(fast>=3 && CELL>2){ CELL=Math.max(2,CELL-0.5); fast=0; resize(); }
+}
+function frame(now){
+  const dt=Math.max(0,Math.min(0.05,(now-last)/1000)); last=now;
+  if(!PAUSED) tt+=dt;
+  autoQuality(dt);
+  const th=THEMES[THEME];
+  // 背景：每一列同色，所以只組一列再用 set() 複製（逐格寫會吃掉整個禎預算）
+  if(!bgRow || bgRow.length!==GW*4) bgRow=new Uint8ClampedArray(GW*4);
+  for(let gy=0;gy<GH;gy++){
+    const f=1+0.55*Math.pow(1-gy/GH,2.0);
+    const r=th.bg[0]*f|0, g2=th.bg[1]*f|0, b=th.bg[2]*f|0;
+    for(let x=0,j=0;x<GW;x++,j+=4){ bgRow[j]=r; bgRow[j+1]=g2; bgRow[j+2]=b; bgRow[j+3]=255; }
+    D.set(bgRow, gy*GW*4);
+  }
+  // 懸浮微粒：慢慢往上飄，深的暗、淺的亮
+  for(const p of motes){
+    if(!PAUSED){ p.y-=p.sp*p.z*dt*2.2; p.x+=Math.sin(tt*0.25+p.ph)*0.035;
+      if(p.y<-1){ p.y=GH+1; p.x=Math.random()*GW; } }
+    const X=p.x|0, Y=p.y|0;
+    if(X<0||Y<0||X>=GW||Y>=GH) continue;
+    const a=0.07+0.17*p.z, j=(Y*GW+X)<<2, ia=1-a;
+    const c=150+70*p.z;
+    D[j]=D[j]*ia+c*a; D[j+1]=D[j+1]*ia+(c+6)*a; D[j+2]=D[j+2]*ia+(c+14)*a;
+  }
+  for(const k of turtles){ if(!PAUSED) step(k,dt); drawTurtle(k,tt); }
+  sctx.putImageData(img,0,0);
+  ctx.imageSmoothingEnabled=false;
+  ctx.drawImage(small,0,0,GW,GH,0,0,cv.width,cv.height);
+  requestAnimationFrame(frame);
+}
+
+let hideT;
+function poke(){ hud.classList.add("on");tag.classList.add("on");
+  clearTimeout(hideT); hideT=setTimeout(()=>{hud.classList.remove("on");tag.classList.remove("on");},3800); }
+// 刻意不綁 mousemove：當桌布時滑鼠一直在動，不該一直觸發任何事。
+// 點一下烏龜，牠會掙扎幾下（這是唯一的滑鼠互動）
+function poke_turtle(cx,cy){
+  const gx=cx/CELL, gy=cy/CELL;
+  let best=null, bd=1e9;
+  for(const k of turtles){
+    const dx=k.x-gx, dy=(k.y-gy)/0.80, d=Math.hypot(dx,dy);
+    if(d<bd){ bd=d; best=k; }
+  }
+  if(best && bd < best.L*0.75){
+    best.struggle = 1.1 + Math.random()*0.7;
+    best.strDir = Math.random()<0.5 ? -1 : 1;
+    return true;
+  }
+  return false;
+}
+addEventListener("pointerdown",e=>{ poke_turtle(e.clientX,e.clientY); },{passive:true});
+addEventListener("keydown",e=>{
+  const k=e.key.toLowerCase();
+  if(k===" "){PAUSED=!PAUSED;e.preventDefault();}
+  else if(k==="+"||k==="="){AUTO=false;CELL=Math.min(16,CELL+0.5);resize();}
+  else if(k==="-"||k==="_"){AUTO=false;CELL=Math.max(2,CELL-0.5);resize();}
+  else if(k==="c"){THEME=(THEME+1)%THEMES.length;
+    document.documentElement.style.setProperty("--bg",`rgb(${THEMES[THEME].bg.join(",")})`);
+    document.documentElement.style.setProperty("--fg",THEMES[THEME].fg);}
+  else if(k==="b"){BLUR_ON=!BLUR_ON;}
+  else if(k==="r"){spawn();}
+  else if(k==="h"){hud.classList.toggle("on");tag.classList.toggle("on");return;}
+  poke();
+});
+addEventListener("resize",()=>{clearTimeout(window.__rz);window.__rz=setTimeout(resize,140);});
+resize(); poke(); requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

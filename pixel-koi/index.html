@@ -30,7 +30,7 @@
 <canvas id="c"></canvas>
 <div id="tag">pixel koi</div>
 <div id="hud">
-  <b>空白</b> 暫停　<b>+ −</b> 像素大小　<b>C</b> 配色　<b>B</b> 景深模糊　<b>R</b> 重新放魚　<b>H</b> 隱藏
+  <b>點魚</b> 牠會竄開　<b>空白</b> 暫停　<b>+ −</b> 像素大小　<b>C</b> 配色　<b>B</b> 景深模糊　<b>R</b> 重新放魚　<b>H</b> 隱藏
 </div>
 
 <script>
@@ -130,7 +130,7 @@ function makeKoi(seed){
     ph: R()*Math.PI*2,                            // 擺尾相位
     lam: 0.90 + R()*0.18,                         // 波長（體長）
     phase: R()*6.283, fq: 0.6, gain: 0.15,        // 累積相位 / 當下頻率 / 振幅增益
-    v: 0, spMax: 0,                               // 當下速度 / 巡航上限
+    v: 0, spMax: 0, spook:0, spookDir:1,                               // 當下速度 / 巡航上限
     burstT: R()*2.5, bursting: 0,                 // 爆發-滑行
     patches, allWhite, dark, variety,
     R
@@ -314,7 +314,8 @@ function step(k, dt, t){
   const thrust = burst ? k.spMax*0.75 : 0;
   k.v += (thrust - k.v*DRAG) * dt;
   // 爆發與滑行的速度差控制在 ~3 倍（真魚大致如此），不要變成暴衝
-  k.v = Math.max(k.spMax*0.42, Math.min(k.spMax*1.65, k.v));
+  const vM=(k.spook>0)?k.spMax*2.8:k.spMax*1.65;
+  k.v = Math.max(k.spMax*0.42, Math.min(vM, k.v));
 
   // 擺尾頻率由 Strouhal 數反推：St = f·A / U，巡游魚 St≈0.3
   // A = 2×a(1)×L = 0.2L  →  f = 0.3·(U/L)/0.2 = 1.5·U/L
@@ -334,7 +335,13 @@ function step(k, dt, t){
       target += (diff>0?1:-1) * 0.42 * (1 - Math.sqrt(d2)/rr);
     }
   }
-  k.turnRate += (target - k.turnRate) * Math.min(1, dt*1.35);
+  if(k.spook>0){
+    k.spook-=dt;
+    target += k.spookDir*2.6;                       // 猛然轉向
+    k.gain=1; k.burstT=0; k.bursting=Math.max(k.bursting,0.5);
+    k.v=Math.min(k.spMax*2.6, k.v+k.spMax*6.0*dt);  // 竄出去
+  }
+  k.turnRate += (target - k.turnRate) * Math.min(1, dt*(k.spook>0?3.2:1.35));
   k.hd += k.turnRate * dt;
 
   // 身體曲率跟著轉向走，但略為領先朝向（魚是先彎身再轉）
@@ -381,7 +388,17 @@ function poke(){
   clearTimeout(hideT);
   hideT=setTimeout(()=>{hud.classList.remove("on");tag.classList.remove("on");},3800);
 }
-addEventListener("mousemove",poke,{passive:true});
+// 刻意不綁 mousemove：當桌布時滑鼠一直在動，不該一直觸發任何事。
+// 點一下魚，牠會受驚竄開
+addEventListener("pointerdown",e=>{
+  const gx=e.clientX/CELL, gy=e.clientY/CELL;
+  let best=null,bd=1e9;
+  for(const k of koi){ const d=Math.hypot(k.x-gx,(k.y-gy)/0.78); if(d<bd){bd=d;best=k;} }
+  if(best && bd<best.len*0.65){
+    best.spook=0.9+Math.random()*0.6;
+    best.spookDir=Math.random()<0.5?-1:1;
+  }
+},{passive:true});
 addEventListener("keydown",e=>{
   const k=e.key.toLowerCase();
   if(k===" "){ PAUSED=!PAUSED; e.preventDefault(); }

@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ASCII Turtle — 字元海龜</title>
+<style>
+  :root{ --bg:#040c10; }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;background:var(--bg);overflow:hidden}
+  body{cursor:default}                       /* 鼠標永遠顯示 */
+  #s{
+    position:absolute;inset:0;margin:0;white-space:pre;
+    font-family:ui-monospace,"SFMono-Regular",Menlo,Consolas,"DejaVu Sans Mono",monospace;
+    font-weight:600;line-height:1.0;letter-spacing:0;
+    background:linear-gradient(176deg,#9fd9e4 0%,#63b3c4 16%,#2f7f93 38%,#1b5468 60%,#0d3242 82%,#071d27 100%);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+    -webkit-user-select:none;user-select:none;
+  }
+  #hud{position:fixed;left:20px;bottom:18px;z-index:5;pointer-events:none;
+    font:400 11px/1.9 ui-monospace,Menlo,Consolas,monospace;color:#6f8a93;
+    letter-spacing:.07em;opacity:0;transition:opacity .5s}
+  #hud.on{opacity:.72}
+  #hud b{color:#cfe4ea;font-weight:600}
+  #tag{position:fixed;right:20px;top:16px;z-index:5;pointer-events:none;
+    font:400 10px/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.24em;
+    color:#6f8a93;opacity:0;transition:opacity .5s}
+  #tag.on{opacity:.45}
+</style>
+</head>
+<body>
+<pre id="s"></pre>
+<div id="tag">ascii turtle</div>
+<div id="hud"><b>空白</b> 暫停　<b>+ −</b> 字級　<b>C</b> 字元梯度　<b>D</b> 深度圖　<b>R</b> 重新放　<b>H</b> 隱藏</div>
+
+<script>
+(() => {
+"use strict";
+const el=document.getElementById("s"), hud=document.getElementById("hud"), tag=document.getElementById("tag");
+let FONT=13, PAUSED=false, RAMP=0, DEPTHVIEW=false;
+const RAMPS=[" .,:;clodxkO0KXNWM@"," .:-=+*#%@"," ·∙•○◍●◉█"];
+let COLS=0, ROWS=0, CW=0, CH=0, lbuf=null, zbuf=null;
+
+function metrics(){
+  const c=document.createElement("canvas").getContext("2d");
+  c.font=`600 ${FONT}px ui-monospace,Menlo,Consolas,monospace`;
+  CW=c.measureText("M").width; CH=FONT*1.0;
+}
+function resize(){
+  metrics();
+  el.style.fontSize=FONT+"px";
+  COLS=Math.max(40,Math.floor(innerWidth/CW));
+  ROWS=Math.max(20,Math.floor(innerHeight/CH));
+  lbuf=new Float32Array(COLS*ROWS); zbuf=new Float32Array(COLS*ROWS);
+  spawn();
+}
+const mul=a=>()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};
+
+// ── 相機：略為俯視，看著水中的龜 ────────────────────────────────
+const cam={ y:0.90, pitch:-0.22, fl:2.1 };
+function project(x,y,z){
+  const cp=Math.cos(cam.pitch), sp=Math.sin(cam.pitch);
+  const yy=y-cam.y;
+  const ry=yy*cp - z*sp, rz=yy*sp + z*cp;
+  if(rz<0.25) return null;
+  const s=cam.fl/rz;
+  return [COLS*0.5 + x*s*COLS*0.5, ROWS*0.5 - ry*s*COLS*0.5*(CW/CH), rz];
+}
+function put(px,py,z,l){
+  const X=px|0, Y=py|0;
+  if(X<0||Y<0||X>=COLS||Y>=ROWS) return;
+  const i=Y*COLS+X;
+  if(z<zbuf[i]||zbuf[i]===0){ zbuf[i]=z; lbuf[i]=l; }
+}
+
+function makeTurtle(seed){
+  const R=mul(seed*6271+17);
+  return {
+    x:(R()*2-1)*1.5, y:(R()*2-1)*0.62, z:2.9+R()*2.2,
+    hd:R()*6.283, L:1.30+R()*0.70,
+    beat:R()*6.283, fq:0.50+R()*0.16,
+    gain:1, glideT:2+R()*4, gliding:0,
+    sp:0.16+R()*0.12, v:0,
+    nA:R()*6.283, nB:R()*6.283, nAs:0.05+R()*0.06, nBs:0.015+R()*0.03,
+    turnAmp:0.06+R()*0.10, turnRate:0, bob:R()*6.283, R
+  };
+}
+let turtles=[];
+function spawn(){ turtles=[]; const n=4;
+  for(let i=0;i<n;i++) turtles.push(makeTurtle(Math.random()*1e6|0)); }
+
+// ── 龜甲：穹頂橢球；法線用有限差分，不手推公式 ──────────────────
+function shellPt(u,v,k){
+  const hw=0.50*Math.pow(Math.sin(Math.PI*Math.pow(u,0.62)),0.52)*(1-0.38*Math.pow(u,2.2));
+  const lx=(0.5-u)*k.L, lz=v*hw*k.L;
+  const dome=Math.sqrt(Math.max(0,1-v*v))*Math.sin(Math.PI*Math.pow(u,0.8));
+  const ly=dome*0.30*k.L;
+  return [lx,ly,lz];
+}
+function toWorld(k,p){
+  const c=Math.cos(k.hd), s=Math.sin(k.hd);
+  return [k.x + p[0]*c - p[2]*s, k.y + p[1] + Math.sin(k.bob)*0.05, k.z + p[0]*s + p[2]*c];
+}
+const LIGHT=[0.18,0.94,-0.28];
+function shade(n){ return Math.max(0, n[0]*LIGHT[0]+n[1]*LIGHT[1]+n[2]*LIGHT[2]); }
+
+function drawTurtle(k){
+  // 螢幕上的密度要一致：距離越遠，取樣步距越小才不會疏掉
+  const near=Math.max(1.2,k.z);
+  const US=Math.max(16,Math.min(64,Math.round(52/near*k.L*4.2)));
+  const VS=Math.max(10,Math.min(40,Math.round(34/near*k.L*4.2)));
+  for(let iu=0;iu<=US;iu++){
+    const u=iu/US;
+    for(let iv=0;iv<=VS;iv++){
+      const v=(iv/VS)*2-1;
+      const p=shellPt(u,v,k);
+      const e=0.012;
+      const pu=shellPt(Math.min(1,u+e),v,k), pv=shellPt(u,Math.min(1,v+e),k);
+      const a=[pu[0]-p[0],pu[1]-p[1],pu[2]-p[2]], b=[pv[0]-p[0],pv[1]-p[1],pv[2]-p[2]];
+      let n=[a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+      const ln=Math.hypot(n[0],n[1],n[2])||1; n=[n[0]/ln,n[1]/ln,n[2]/ln];
+      if(n[1]<0) n=[-n[0],-n[1],-n[2]];
+      const c=Math.cos(k.hd), s=Math.sin(k.hd);
+      const nw=[n[0]*c-n[2]*s, n[1], n[0]*s+n[2]*c];
+      const w=toWorld(k,p), pr=project(w[0],w[1],w[2]);
+      if(!pr) continue;
+      // 盾甲接縫壓暗
+      // 盾甲：5 脊盾 + 4 對肋盾，兩區橫縫刻意錯開；緣盾用整圈壓深表現
+      const av=Math.abs(v);
+      const VB=[0.105,0.275,0.470,0.670,0.870], CB=[0.165,0.370,0.580,0.790];
+      const near=(a)=>{for(let q=0;q<a.length;q++) if(Math.abs(u-a[q])<0.030) return true; return false;};
+      const seam=(Math.abs(av-0.300)<0.034)||(Math.abs(av-0.785)<0.030)||
+                 (av<=0.300 ? (near(VB)||u<0.055) : (av<=0.785 ? near(CB) : false));
+      let L=0.14+0.86*Math.pow(shade(nw),0.75);
+      if(seam) L*=0.42;
+      if(av>0.785) L*=0.80;        // 緣盾整圈深一階
+      L*=Math.min(1,2.0/pr[2]);
+      put(pr[0],pr[1],pr[2],L);
+    }
+  }
+  // ── 前肢：水下飛行，下拍快上拍慢 ──
+  const ph=k.beat%(2*Math.PI);
+  const down=ph<(2*Math.PI/3);
+  const sp2=down?(ph/(2*Math.PI/3)):((ph-2*Math.PI/3)/(4*Math.PI/3));
+  const lift=(down?Math.sin(Math.PI*sp2):-Math.sin(Math.PI*sp2)*0.85)*k.gain;
+  const sweep=Math.sin(k.beat+Math.PI/2)*0.42*k.gain;
+  for(const side of [-1,1]){
+    const FS=Math.max(10,Math.min(40,Math.round(34/near*k.L*4.2)));
+    for(let i=1;i<=FS;i++){
+      const t2=i/FS;
+      const len=k.L*0.70;
+      const lx=k.L*0.16 - len*t2*(0.52+sweep*0.28);
+      const lz=side*(0.42*k.L*0.9 + len*t2*0.80);
+      const ly=lift*len*t2*0.72 + 0.05*k.L;
+      const wdt=k.L*0.115*Math.sin(Math.PI*Math.pow(t2,0.5))*(1-0.42*t2*t2);
+      const WS=Math.max(2,Math.round(wdt*46/near));
+      for(let j=0;j<=WS;j++){
+        const w2=(j/WS)*2-1;
+        const p=[lx+w2*wdt*0.9, ly+w2*wdt*0.10, lz];
+        const wd=toWorld(k,p), pr=project(wd[0],wd[1],wd[2]);
+        if(!pr) continue;
+        // 翼面法線隨拍動傾斜
+        const tilt=Math.max(0.12, 0.5+0.5*lift);
+        let L=(0.10+0.70*tilt)*(1-0.22*t2);
+        L*=Math.min(1,2.0/pr[2]);
+        put(pr[0],pr[1],pr[2],L);
+      }
+    }
+  }
+  // ── 頭 ──
+  const HS=Math.max(5,Math.round(20/near*k.L*4.2));
+  for(let i=0;i<=HS;i++){
+    const t2=i/HS, lx=k.L*(0.50+t2*0.19), r=k.L*0.115*(1-0.45*t2*t2);
+    for(let j=0;j<=6;j++){
+      const a2=(j/6)*Math.PI*2;
+      const p=[lx, 0.06*k.L+Math.sin(a2)*r*0.7, Math.cos(a2)*r];
+      const wd=toWorld(k,p), pr=project(wd[0],wd[1],wd[2]);
+      if(!pr) continue;
+      let L=(0.16+0.66*Math.max(0,Math.sin(a2)))*Math.min(1,2.0/pr[2]);
+      put(pr[0],pr[1],pr[2],L);
+    }
+  }
+  // ── 後肢 ──
+  for(const side of [-1,1]){
+    for(let i=1;i<=8;i++){
+      const t2=i/8, len=k.L*0.26;
+      const p=[-k.L*0.30-len*t2*0.8, 0.02*k.L, side*(0.40*k.L*0.9+len*t2*0.9)];
+      const wd=toWorld(k,p), pr=project(wd[0],wd[1],wd[2]);
+      if(!pr) continue;
+      put(pr[0],pr[1],pr[2],(0.30)*Math.min(1,2.0/pr[2]));
+    }
+  }
+}
+
+function step(k,dt){
+  k.glideT-=dt;
+  if(k.glideT<=0&&k.gliding<=0){ k.gliding=1.1+k.R()*2.0; k.glideT=3.0+k.R()*3.5; }
+  const glide=k.gliding>0; if(glide) k.gliding-=dt;
+  k.gain+=((glide?0.12:1.0)-k.gain)*Math.min(1,dt*(glide?1.6:4.0));
+  k.beat+=2*Math.PI*k.fq*dt*(0.35+0.65*k.gain);
+  k.bob+=dt*0.8;
+  k.v+=((glide?0:k.sp*2.3)-k.v*0.42)*dt;
+  k.v=Math.max(k.sp*0.38,Math.min(k.sp*1.7,k.v));
+  k.nA+=dt*k.nAs*6.283; k.nB+=dt*k.nBs*6.283;
+  const target=(Math.sin(k.nA)*0.6+Math.sin(k.nB)*0.4)*k.turnAmp;
+  k.turnRate+=(target-k.turnRate)*Math.min(1,dt*1.2);
+  k.hd+=k.turnRate*dt;
+  k.x+=Math.cos(k.hd)*k.v*dt; k.z+=Math.sin(k.hd)*k.v*dt;
+  k.y+=Math.sin(k.bob*0.6)*0.012;
+  // 柔性邊界：接近可見範圍邊緣就慢慢轉回中心（不瞬移，看起來像自己掉頭）
+  const halfW=k.z/cam.fl*0.78;
+  const ex=Math.max(0,Math.abs(k.x)/halfW-0.72), ez=Math.max(0,(k.z-5.0)/1.6, (2.9-k.z)/1.0);
+  if(ex>0||ez>0){
+    const want=Math.atan2(-k.z+3.9, -k.x);
+    let diff=((want-k.hd+Math.PI*3)%(2*Math.PI))-Math.PI;
+    k.hd+=diff*Math.min(1,dt*1.5*(ex*2.2+ez*1.6));
+  }
+    const hardW=k.z/cam.fl*1.0;
+  k.x=Math.max(-hardW,Math.min(hardW,k.x));
+  k.z=Math.max(2.7,Math.min(5.6,k.z));
+  if(k.z<2.2)k.z=6.4; else if(k.z>6.4)k.z=2.2;
+    const halfH=k.z/cam.fl*0.42;
+  k.y=Math.max(-halfH,Math.min(halfH,k.y));
+}
+
+let motes=[];
+function spawnMotes(){ motes=[]; for(let i=0;i<110;i++)
+  motes.push({x:(Math.random()*2-1)*6, y:(Math.random()*2-1)*2.4, z:2.2+Math.random()*5, sp:0.06+Math.random()*0.12}); }
+spawnMotes();
+
+let last=performance.now(), tt=0;
+function frame(now){
+  const dt=Math.max(0,Math.min(0.05,(now-last)/1000)); last=now;
+  if(!PAUSED) tt+=dt;
+  lbuf.fill(0); zbuf.fill(0);
+  for(const p of motes){
+    if(!PAUSED){ p.y+=p.sp*dt; if(p.y>2.6){p.y=-2.6;p.x=(Math.random()*2-1)*6;} }
+    const pr=project(p.x,p.y,p.z);
+    if(pr) put(pr[0],pr[1],pr[2], 0.10*Math.min(1,2.0/pr[2]));
+  }
+  for(const k of turtles){ if(!PAUSED) step(k,dt); drawTurtle(k); }
+  const ramp=RAMPS[RAMP], R1=ramp.length-1;
+  let out="";
+  for(let y=0;y<ROWS;y++){
+    let line="";
+    for(let x=0;x<COLS;x++){
+      const i=y*COLS+x;
+      let L=lbuf[i];
+      if(DEPTHVIEW) L=zbuf[i]?Math.max(0,1-(zbuf[i]-2)/9):0;
+      if(L>0.06) L=Math.min(1,L+(((x*7+y*13)%5)-2)*0.012);   // 抖動只加在有亮度的地方
+      line+=ramp[Math.max(0,Math.min(R1,Math.round(L*R1)))];
+    }
+    out+=line+"\n";
+  }
+  el.textContent=out;
+  requestAnimationFrame(frame);
+}
+
+let hideT;
+function poke(){ hud.classList.add("on");tag.classList.add("on");
+  clearTimeout(hideT); hideT=setTimeout(()=>{hud.classList.remove("on");tag.classList.remove("on");},3800); }
+// 刻意不綁 mousemove：當桌布時滑鼠一直在動，不該一直觸發任何事。
+addEventListener("keydown",e=>{
+  const k=e.key.toLowerCase();
+  if(k===" "){PAUSED=!PAUSED;e.preventDefault();}
+  else if(k==="+"||k==="="){FONT=Math.min(26,FONT+1);resize();}
+  else if(k==="-"||k==="_"){FONT=Math.max(7,FONT-1);resize();}
+  else if(k==="c"){RAMP=(RAMP+1)%RAMPS.length;}
+  else if(k==="d"){DEPTHVIEW=!DEPTHVIEW;}
+  else if(k==="r"){spawn();spawnMotes();}
+  else if(k==="h"){hud.classList.toggle("on");tag.classList.toggle("on");return;}
+  poke();
+});
+addEventListener("resize",()=>{clearTimeout(window.__rz);window.__rz=setTimeout(resize,140);});
+resize(); poke(); requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

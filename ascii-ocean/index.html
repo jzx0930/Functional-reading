@@ -3,87 +3,55 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ASCII Ocean — 蝠鱝與水母</title>
+<title>ASCII Ocean</title>
 <style>
   *{box-sizing:border-box}
   html,body{margin:0;height:100%;overflow:hidden;background:#01040a}
   body{
     display:flex;align-items:center;justify-content:center;
     font-family:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",Menlo,monospace;
-    cursor:crosshair;
+    
   }
+
+  /* 桌布版：任何面板一律不顯示 */
+  .panel{display:none !important}
 
   /* 場景本體：一個 <pre>，每禎換掉 textContent。
      顏色不是逐格畫的 —— 鋪一層漸層用 background-clip:text 讓文字透色，
-     所以上色完全不花每格成本。 */
+     所以上色完全不花每格成本。
+     漸層本身就分了好幾個色相（水面青 → 深海藍 → 藻綠 → 砂黃），
+     再疊一層很慢的 hue-rotate，顏色會一直緩慢變化，不會永遠是藍的。 */
   #out{
     margin:0;white-space:pre;font-weight:600;letter-spacing:0;user-select:none;
     background:linear-gradient(180deg,
-      #d6fcff 0%, #88ecfb 9%, #45cdf0 24%,
-      #1f98d8 46%, #0f62ad 68%, #07336f 86%, #04183e 100%);
+      #e8feff  0%,   /* 水面 */
+      #7ef0fb  7%,
+      #37c9ee 18%,
+      #1f8fd6 32%,
+      #1f6fc4 45%,
+      #19a79a 58%,   /* 中層偏青綠 */
+      #2fae62 70%,   /* 藻類 */
+      #7fb545 80%,
+      #c9a24e 90%,   /* 海砂 */
+      #a8702f 100%);
     -webkit-background-clip:text;background-clip:text;color:transparent;
-    filter:drop-shadow(0 0 8px rgba(70,200,255,.20));
+    animation: hueshift 300s linear infinite;
   }
-
-  /* 當動態桌布用的時候，滑鼠不動 4 秒後面板自動淡出 */
-  .panel{transition:opacity .9s ease}
-  body.idle .panel{opacity:0}
-
-  .panel{
-    position:fixed;background:rgba(1,5,12,.86);
-    border:1px solid rgba(40,110,150,.35);border-radius:6px;
-    padding:9px 12px;backdrop-filter:blur(3px);pointer-events:none;
-    font-size:11px;line-height:1.75;color:#5f9ab9;letter-spacing:.04em;
+  @keyframes hueshift{
+    0%   { filter: drop-shadow(0 0 8px rgba(70,200,255,.20)) hue-rotate(0deg); }
+    100% { filter: drop-shadow(0 0 8px rgba(70,200,255,.20)) hue-rotate(360deg); }
   }
-  #title{left:14px;top:12px}
-  #title b{display:block;color:#9adcf3;font-size:13px;letter-spacing:.14em;margin-bottom:2px}
-  #help{left:14px;bottom:12px}
-  #help h4{margin:0 0 5px;font-size:11px;color:#9adcf3;font-weight:600;letter-spacing:.1em}
-  #help table{border-collapse:collapse}
-  #help td{padding:1px 0;vertical-align:top}
-  #help td:first-child{padding-right:10px;white-space:nowrap}
-  kbd{
-    display:inline-block;min-width:16px;text-align:center;
-    color:#bfeaf9;background:#0c2638;border:1px solid #1b4a68;
-    border-bottom-width:2px;border-radius:3px;padding:0 4px;font:inherit;
-  }
-  #stat{position:fixed;right:14px;top:12px;text-align:right}
-  #stat b{color:#8fd4ef;font-weight:600}
-  .hidden{display:none}
 </style>
 </head>
 <body>
 
-<pre id="out" aria-label="ASCII 水下場景動畫"></pre>
-
-<div class="panel" id="title">
-  <b>A S C I I &nbsp; O C E A N</b>
-  拍翼盤旋的蝠鱝 · 水母　／　純字元渲染，無 WebGL、無相依套件
-</div>
-
-<div class="panel" id="stat">—</div>
-
-<div class="panel" id="help">
-  <h4>操作說明</h4>
-  <table>
-    <tr><td>滑鼠移動</td><td>微調視角</td></tr>
-    <tr><td><kbd>0</kbd></td><td>全景（預設）</td></tr>
-    <tr><td><kbd>1</kbd> <kbd>2</kbd></td><td>鏡頭跟拍 蝠鱝／水母</td></tr>
-    <tr><td><kbd>空白</kbd></td><td>暫停</td></tr>
-    <tr><td><kbd>C</kbd></td><td>切換字元梯度（3 種）</td></tr>
-    <tr><td><kbd>D</kbd></td><td>只看深度圖</td></tr>
-    <tr><td><kbd>W</kbd></td><td>開關抖動</td></tr>
-    <tr><td><kbd>H</kbd></td><td>收合本說明</td></tr>
-  </table>
-</div>
+<pre id="out" aria-label="ASCII 水下場景"></pre>
 
 <script>
 (() => {
 "use strict";
 
-const pre  = document.getElementById("out");
-const stat = document.getElementById("stat");
-const help = document.getElementById("help");
+const pre = document.getElementById("out");
 
 /* ══════════════════════════════════════════════════════════════
    原理只有兩件事：
@@ -92,46 +60,59 @@ const help = document.getElementById("help");
    輸出就是一大塊純文字，沒有 canvas 繪圖，沒有 WebGL。
    ══════════════════════════════════════════════════════════════ */
 
-const RAMPS = [
-  " .,:;clodxkO0KXNWM@",
-  " .:-=+*#%@",
-  " .`^\",:;Il!i~+_-?]}1)|/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$",
-];
-let rampIdx = 0, RAMP = RAMPS[0], RMAX = RAMP.length - 1;
+const RAMP = " .,:;clodxkO0KXNWM@";
+const RMAX = RAMP.length - 1;
 
-/* ── 字元格 ──────────────────────────────────────────────── */
-const FONT_PX = 13, MAX_COLS = 250, MAX_ROWS = 104;
-let COLS = 0, ROWS = 0, charW = 8, aspect = 1;
+/* ── 字元格 ───────────────────────────────────────────────
+   橫跨雙螢幕時格數會是單螢幕的兩倍多，逐格的工作量跟著翻倍。
+   所以字級不寫死：從小往大試，挑第一個讓總格數低於預算的。 */
+const CELL_BUDGET = 34000;
+const FONT_LADDER = [13, 14, 15, 16, 18, 20, 22];
+
+let FONT_PX = 13;
+let COLS = 0, ROWS = 0, charW = 8, aspect = 1, spanX = 1;
 let zbuf, lbuf, codes;
+let colWave, rowDepth;          // 背景用的逐列／逐行快取
+
+function measureCharW(px){
+  const ctx = document.createElement("canvas").getContext("2d");
+  ctx.font = `600 ${px}px ui-monospace,SFMono-Regular,Consolas,Menlo,monospace`;
+  return ctx.measureText("M".repeat(40)).width / 40;
+}
 
 function resize(){
-  pre.style.fontSize = FONT_PX + "px";
+  for (const px of FONT_LADDER){
+    FONT_PX = px;
+    charW = measureCharW(px);
+    COLS = Math.max(40, Math.floor(innerWidth  / charW) - 1);
+    ROWS = Math.max(20, Math.floor(innerHeight / px)    - 1);
+    if (COLS * ROWS <= CELL_BUDGET) break;
+  }
+  pre.style.fontSize   = FONT_PX + "px";
   pre.style.lineHeight = FONT_PX + "px";
-  const cs = getComputedStyle(pre);
-  const ctx = document.createElement("canvas").getContext("2d");
-  ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
-  charW = ctx.measureText("M".repeat(40)).width / 40;
 
-  COLS = Math.max(40, Math.min(MAX_COLS, Math.floor(innerWidth  / charW) - 1));
-  ROWS = Math.max(20, Math.min(MAX_ROWS, Math.floor(innerHeight / FONT_PX) - 1));
   aspect = (COLS * charW) / (ROWS * FONT_PX);   // 字元是高的長方形，要補償
+
+  // 畫面越寬，世界就要越寬 —— 否則橫跨雙螢幕時所有東西都擠在正中間
+  spanX = Math.max(1, aspect / 1.45);
 
   zbuf  = new Float32Array(COLS * ROWS);
   lbuf  = new Float32Array(COLS * ROWS);
   codes = new Uint16Array(ROWS * (COLS + 1));
+  colWave  = new Float32Array(COLS);
+  rowDepth = new Float32Array(ROWS);
+  for (let j = 0; j < ROWS; j++){
+    const d1 = 1 - j/ROWS;
+    rowDepth[j] = 0.030 * d1*d1*d1;
+  }
 }
 addEventListener("resize", resize);
 resize();
 
-/* ── 相機 ───────────────────────────────────────────────── */
-const cam = { x:0, y:-7, z:0, yaw:0, pitch:-0.70, focal:1.08 };
-let mx = .5, my = .5, cx = .5, cy = .5;
+/* ── 相機 ─────────────────────────────────────────────────
+   只微微仰視：太仰會看不到海床，太俯會看不到水面與蝠鱝。 */
+const cam = { x:0, y:-3, z:0, yaw:0, pitch:-0.17, focal:1.08 };
 let sy = 0, cyw = 1, sp = 0, cp = 1;
-let idle = 0;   // 滑鼠靜止多久（秒）
-addEventListener("pointermove", e => {
-  mx = e.clientX/innerWidth; my = e.clientY/innerHeight;
-  idle = 0; document.body.classList.remove("idle");
-});
 
 /* 光：從水面斜射下來 */
 const LX = 0.26, LY = 0.95, LZ = 0.17;
@@ -147,15 +128,16 @@ function splat(wx, wy, wz, lum, fat){
 
   const inv  = 1 / -rz;
   const ndcX = rx * inv * cam.focal / aspect;
+  if (ndcX < -1.05 || ndcX > 1.05) return;
   const ndcY = ry * inv * cam.focal;
-  if (ndcX < -1.08 || ndcX > 1.08 || ndcY < -1.08 || ndcY > 1.08) return;
+  if (ndcY < -1.05 || ndcY > 1.05) return;
 
   const dist = -rz;
-  const L = lum * Math.exp(-dist * 0.019);   // 水的消光
+  const L = lum * Math.exp(-dist * 0.017);   // 水的消光
 
   const c0 = ((ndcX * .5 + .5) * COLS) | 0;
   const r0 = ((.5 - ndcY * .5) * ROWS) | 0;
-  const r  = (fat && dist < 34) ? 1 : 0;
+  const r  = (fat && dist < 32) ? 1 : 0;
 
   for (let j = r0 - r; j <= r0 + r; j++){
     if (j < 0 || j >= ROWS) continue;
@@ -168,15 +150,17 @@ function splat(wx, wy, wz, lum, fat){
   }
 }
 
-/* 共用：區域座標 → roll → yaw → 平移到世界 */
-function makePlacer(gx, gy, gz, yaw, roll){
-  const sY = Math.sin(yaw), cY = Math.cos(yaw);
-  const sR = Math.sin(roll), cR = Math.cos(roll);
+/* 共用：區域座標 → pitch（抬頭）→ roll（側傾）→ yaw（轉向）→ 平移到世界 */
+function makePlacer(gx, gy, gz, yaw, roll, pitch){
+  const sY = Math.sin(yaw),   cY = Math.cos(yaw);
+  const sR = Math.sin(roll),  cR = Math.cos(roll);
+  const sP = Math.sin(pitch || 0), cP = Math.cos(pitch || 0);
   return (x, y, z, out) => {
-    const x2 = x * cR - y * sR, y2 = x * sR + y * cR;
-    out[0] = gx + x2 * cY + z * sY;
+    const y1 = y * cP - z * sP, z1 = y * sP + z * cP;
+    const x2 = x * cR - y1 * sR, y2 = x * sR + y1 * cR;
+    out[0] = gx + x2 * cY + z1 * sY;
     out[1] = gy + y2;
-    out[2] = gz - x2 * sY + z * cY;
+    out[2] = gz - x2 * sY + z1 * cY;
     return out;
   };
 }
@@ -195,32 +179,112 @@ function ndotl(f, u, v, t, o, du, dv){
   return Math.max(0, nx*LX + ny*LY + nz*LZ);
 }
 
-/* ══════════════════════════════════════════════════════════════
-   1. 蝠鱝
-   ══════════════════════════════════════════════════════════════ */
-// W 翼展 / C 弦長 / T 厚度 / A 翼端擺幅（動作大小看這個）/ fs 拍翼頻率
-const M = { W:12.5, C:7.8, T:1.6 };
-
-// 兩隻，各自沿一條「大圈」巡游而不是在原地抖動。
-// w 越小＝繞一圈越久；ax/az 是水平軌跡的半徑，拉大才有「游過去」的感覺。
-const MANTAS = [
-  // az 刻意小：z 一遠一近會讓俯仰角變來變去，翼面一下就被壓成一條線。
-  // 主要在 x 方向橫越畫面，視角才穩定。
-  // w 負號＝反方向繞，兩隻才會交錯而不是同手同腳。
-  // 半個週期就橫越整個畫面：主角約 24 秒、小隻約 18 秒。
-  { s:1.00, w: 0.13, ax:27, az:5, cz:-30, y:13.0, ya:1.8, yw:0.21, ph:0.0, fs:1.55, A:6.4 },
-  { s:0.72, w:-0.17, ax:23, az:6, cz:-37, y:16.0, ya:1.4, yw:0.17, ph:2.4, fs:1.80, A:6.0 },
-];
-const mantaPos = { x:0, y:0, z:0 };
-
-function mantaPath(P, t, out){
-  out[0] = Math.sin(t*P.w + P.ph) * P.ax;
-  out[1] = P.y + Math.sin(t*P.yw + P.ph*1.3) * P.ya;
-  out[2] = P.cz + Math.cos(t*P.w + P.ph) * P.az;
-  return out;
+const FLOOR_Y = -20;
+function floorH(x, z){
+  return Math.sin(x*0.16)*1.1 + Math.sin(z*0.21+1.3)*1.3 + Math.sin((x+z)*0.08)*1.8;
 }
 
-// ndotl 的回呼簽章固定，所以用這個變數把「目前畫哪一隻」帶進去
+/* ══════════════════════════════════════════════════════════════
+   游動模型 —— 每一隻都有自己的朝向與速度，不是跑固定的正弦軌跡。
+   轉向速率本身是隨機游走；碰到活動範圍邊界才迴轉，而「這一次」
+   迴轉要轉多急、往左還往右，都是當場抽的，所以不會每次都一樣。
+   ══════════════════════════════════════════════════════════════ */
+const SWIMMERS = [];
+
+function makeSwimmer(c){
+  const S = Object.assign({
+    rate:0, wantRate:0, wanderT:0,
+    vy:0, vyT:0, yTarget:c.y0, goalX:0, goalZ:c.zMid,
+    turning:false, turnBias:1, turnSide:1, roll:0, pitch:0,
+    wander: (c.agility || 0.3) * 0.18,   // 巡游時的轉向率，遠小於迴轉用的 agility
+  }, c);
+  S.x   = (Math.random()*2 - 1) * c.rangeX * 0.7;
+  S.y   = c.y0   + (Math.random()*2 - 1) * c.yAmp * 0.5;
+  S.z   = c.zMid + (Math.random()*2 - 1) * c.zAmp * 0.6;
+  S.yaw = Math.random() * Math.PI * 2;
+  SWIMMERS.push(S);
+  return S;
+}
+
+function stepSwimmer(S, dt){
+  // 巡游：轉向率刻意很小（wander ≪ agility），所以會沿著接近直線的
+  // 路徑跑很遠 —— 否則轉向做隨機游走，位移的期望值是零，永遠在原地繞。
+  S.wanderT -= dt;
+  if (S.wanderT <= 0){
+    S.wanderT  = 3 + Math.random()*8;
+    S.wantRate = (Math.random()*2 - 1) * S.wander;
+  }
+  let want = S.wantRate;
+
+  // 邊界：越界才迴轉
+  const outX = Math.abs(S.x) - S.rangeX * spanX;
+  const outZ = Math.max(S.zMid - S.zAmp - S.z, S.z - (S.zMid + S.zAmp));
+  const out  = Math.max(outX, outZ);
+
+  if (out > 0){
+    if (!S.turning){                      // 進入迴轉的瞬間，決定這次怎麼轉
+      S.turning  = true;
+      S.turnBias = 0.5 + Math.random()*1.5;          // 急或緩
+      S.turnSide = Math.random() < 0.5 ? -1 : 1;     // 左或右
+      // 每次重抽一個「回場內的目標點」。固定瞄準正中心的話，x 接近 0
+      // 的個體會被鎖在 z 軸上無限來回，橫向永遠跑不遠。
+      S.goalX = (Math.random()*2 - 1) * S.rangeX * spanX * 0.85;
+      S.goalZ = S.zMid + (Math.random()*2 - 1) * S.zAmp * 0.7;
+    }
+    let d = Math.atan2(S.goalX - S.x, S.goalZ - S.z) - S.yaw;
+    while (d >  Math.PI) d -= Math.PI*2;
+    while (d < -Math.PI) d += Math.PI*2;
+    // 幾乎要轉 180 度時左右其實等價 —— 用抽到的那一邊，免得每次都繞同側
+    if (Math.abs(d) > Math.PI*0.92) d = S.turnSide * Math.abs(d);
+    want = d * (0.6 + Math.min(1, out/8) * 1.5) * S.turnBias;
+  } else if (out < -3){
+    S.turning = false;
+  }
+
+  // 轉向有慣性，不會瞬間折過去
+  const lim = S.agility * 2.5;
+  S.rate += (want - S.rate) * Math.min(1, dt * 1.6);
+  if (S.rate >  lim) S.rate =  lim;
+  if (S.rate < -lim) S.rate = -lim;
+  S.yaw  += S.rate * dt;
+
+  S.x += Math.sin(S.yaw) * S.speed * dt;
+  S.z += Math.cos(S.yaw) * S.speed * dt;
+  // 近端硬牆：迴轉要花好幾秒，期間一定會衝過邊界，不擋的話會直接
+  // 糊到鏡頭上。x 方向不擋 —— 游出畫面本來就是要的。
+  if (S.z > -13) S.z = -13;
+
+  // 垂直：每隔一段時間抽一個「目標深度」再游過去。
+  // 寫成純隨機游走的話一樣到不了上下兩端，永遠卡在中間。
+  S.vyT -= dt;
+  if (S.vyT <= 0){
+    S.vyT = 6 + Math.random()*14;
+    S.yTarget = S.y0 + (Math.random()*2 - 1) * S.yAmp;
+  }
+  const dyT = S.yTarget - S.y;
+  const vyWant = Math.max(-S.rise, Math.min(S.rise, dyT * 0.45));
+  S.vy += (vyWant - S.vy) * Math.min(1, dt * 0.9);     // 有慣性，不會瞬間變向
+  S.y  += S.vy * dt;
+  if (S.y > S.y0 + S.yAmp){ S.y = S.y0 + S.yAmp; S.vy = -Math.abs(S.vy); }
+  if (S.y < S.y0 - S.yAmp){ S.y = S.y0 - S.yAmp; S.vy =  Math.abs(S.vy); }
+
+  S.roll = Math.max(-0.8, Math.min(0.8, -S.rate * S.bank));
+  // 上升／下潛時抬頭低頭，否則看起來像平移的紙片
+  S.pitch = Math.atan2(S.vy, S.speed) * 0.85;
+}
+
+function stepSwimmers(dt){ for (const S of SWIMMERS) stepSwimmer(S, dt); }
+
+/* ══════════════════════════════════════════════════════════════
+   1. 蝠鱝 —— 兩隻
+   ══════════════════════════════════════════════════════════════ */
+const M = { W:12.5, C:7.8, T:1.6 };
+const MANTAS = [
+  makeSwimmer({ s:1.00, fs:1.55, A:6.4, speed:3.6, agility:0.34, bank:3.2, rise:0.55,
+                rangeX:30, y0:12.0, yAmp:2.2, zMid:-33, zAmp:9 }),
+  makeSwimmer({ s:0.72, fs:1.80, A:6.0, speed:4.2, agility:0.42, bank:3.0, rise:0.50,
+                rangeX:26, y0:15.0, yAmp:2.0, zMid:-42, zAmp:8 }),
+];
 let _MP = null;
 
 function mantaLocal(u, v, t, out){
@@ -237,29 +301,13 @@ function mantaLocal(u, v, t, out){
   return out;
 }
 
-const _pa=[0,0,0], _pb=[0,0,0], _pc=[0,0,0];
-
 function drawMantas(t){
   for (let n = 0; n < MANTAS.length; n++){
     const P = MANTAS[n]; _MP = P;
     const s = P.s;
-
-    // 朝向直接從軌跡的速度方向求，不用另外編一組假的轉向
-    mantaPath(P, t - 0.15, _pa);
-    mantaPath(P, t,        _pb);
-    mantaPath(P, t + 0.15, _pc);
-    if (n === 0){ mantaPos.x = _pb[0]; mantaPos.y = _pb[1]; mantaPos.z = _pb[2]; }
-
-    const yaw0 = Math.atan2(_pb[0]-_pa[0], _pb[2]-_pa[2]);
-    const yaw1 = Math.atan2(_pc[0]-_pb[0], _pc[2]-_pb[2]);
-    let dyaw = yaw1 - yaw0;
-    while (dyaw >  Math.PI) dyaw -= Math.PI*2;
-    while (dyaw < -Math.PI) dyaw += Math.PI*2;
-    const roll = Math.max(-0.8, Math.min(0.8, -dyaw * 7));   // 轉彎時壓機翼
-
-    const place = makePlacer(_pb[0], _pb[1], _pb[2], yaw1, roll);
+    const place = makePlacer(P.x, P.y, P.z, P.yaw, P.roll, P.pitch);
     const o = [0,0,0,0];
-    const US = 84, VS = 30;
+    const US = Math.round(84*s), VS = Math.round(30*s);
 
     for (let i = 0; i <= US; i++){
       const u = -1 + 2*i/US, au = Math.abs(u);
@@ -269,10 +317,10 @@ function drawMantas(t){
         for (const side of [1, -1]){
           place(o[0], o[1] + side*o[3]*0.5, o[2], _w);
           let lum;
-          if (side > 0){                       // 背面：深色 + 斑點
+          if (side > 0){
             const spot = Math.sin(u*17) * Math.sin(v*11 + u*3);
             lum = 0.44 + nd*0.54 + (spot > 0.55 ? 0.20 : 0);
-          } else {                             // 腹面：亮底 + 五對鰓裂
+          } else {
             lum = 0.70 + nd*0.24;
             if (au < 0.32 && v > -0.55 && v < 0.45 && Math.abs(Math.sin(u*29)) > 0.86) lum -= 0.26;
           }
@@ -280,16 +328,15 @@ function drawMantas(t){
         }
       }
     }
-    // 頭鰭
     for (const sgn of [-1, 1])
-      for (let k = 0; k <= 16; k++){
-        const q = k/16;
+      for (let k = 0; k <= 14; k++){
+        const q = k/14;
         place(sgn*(1.5 + q*0.9)*s, (0.2 - q*0.5)*s, (M.C*0.98 + q*2.6)*s, _w);
         splat(_w[0], _w[1], _w[2], 0.70, true);
       }
-    // 尾：不是一條線，是細長的錐體 —— 每一節畫一圈，才看得出粗細與擺動
-    for (let k = 0; k <= 64; k++){
-      const q = k/64;
+    // 尾：細長錐體，每節畫一圈
+    for (let k = 0; k <= 56; k++){
+      const q = k/56;
       const whip = Math.sin(t*2.8*P.fs - q*3.4) * q * 3.2 * s;
       const rr   = 0.46 * s * (1 - q*0.88);
       for (let b = 0; b < 6; b++){
@@ -304,35 +351,41 @@ function drawMantas(t){
 /* ══════════════════════════════════════════════════════════════
    2. 水母 —— 參數化傘面（脈動）＋ 觸手
    ══════════════════════════════════════════════════════════════ */
-// 刻意壓在蝠鱝航道的下方、左右兩側，避免疊在一起。
-// px/pz/pw 是緩慢的位置漂移，水母不是釘在原地。
+// 水母不加入 SWIMMERS —— 牠們不巡游。各自停在畫面左右兩側當點綴，
+// 只有上下浮沉和極小的漂移，不會跑到中央擋住鯊魚和蝠鱝的航道。
+// xf 是「佔該深度可見半寬的比例」，所以單螢幕或雙螢幕都會貼在邊上。
 const JELLY = [
-  // y 要留出整條觸手的高度：相機仰視約 40 度，視錐下緣在 -3 度左右，
-  // 鐘體擺太低的話觸手會整條掉到畫面外。
-  { x: 20, y: 4.0, z:-27, r:2.6, ph:0.0, sp:0.60, drift:0.9, px:5.5, pz:4.0, pw:0.055 },
-  { x:-19, y: 5.5, z:-34, r:3.1, ph:2.3, sp:0.45, drift:0.7, px:4.5, pz:5.0, pw:0.041 },
+  { side:-1, xf:0.80, z:-27, r:1.55, sp:0.62, ph:0.0, y0: 2.0, yAmp:5.0 },
+  { side:+1, xf:0.84, z:-33, r:1.85, sp:0.46, ph:2.4, y0: 6.5, yAmp:4.2 },
 ];
-const jellyPos = { x:0, y:0, z:0 };
 
 function drawJellyfish(t){
-  for (let n = 0; n < JELLY.length; n++){
-    const J = JELLY[n];
+  for (const J of JELLY){
     const pulse = Math.sin(t * J.sp * 3 + J.ph);
     const rs = 1 + pulse*0.18, ys = 1 - pulse*0.23;
-    const bx = J.x + Math.sin(t*J.pw + J.ph) * J.px
-                   + Math.sin(t*J.sp*0.6 + J.ph*1.7) * J.drift;
-    const by = J.y + Math.sin(t*J.sp + J.ph) * 1.6
-                   + Math.sin(t*J.pw*0.7 + J.ph) * 1.2;
-    const bz = J.z + Math.cos(t*J.pw + J.ph) * J.pz;
-    if (n === 0){ jellyPos.x = bx; jellyPos.y = by; jellyPos.z = bz; }
+    // 該深度的可見半寬 ＝ aspect × dist / focal，而 aspect = spanX × 1.45
+    // 傘一收縮就往上竄一點 —— 水母就是靠這個推進的
+    const by = J.y0 + Math.sin(t*0.07 + J.ph*1.3) * J.yAmp + pulse * 0.5;
+    const bz = J.z + Math.cos(t*0.05 + J.ph) * 2.5;
 
-    const RINGS = 14;
+    // 要牠「固定停在畫面水平 xf 的位置」，就反解投影式求世界 x。
+    // 不能用可見寬度去估：靠邊的物體對相機 yaw 極度敏感（轉一點點，
+    // 相機空間的深度就差很多），估算會把牠甩出畫面。
+    //   ndcX = rx·focal / (aspect·(−rz))  → 令 k = ndcX·aspect/focal，解 dx
+    const k   = J.side * J.xf * aspect / cam.focal;
+    const dyc = by - cam.y, dzc = bz - cam.z;
+    const den = cyw - k * sy * cp;
+    const bx  = cam.x
+              + (-k*dyc*sp - dzc*(k*cyw*cp + sy)) / (Math.abs(den) < 1e-6 ? 1e-6 : den)
+              + Math.sin(t*0.08 + J.ph) * 1.8;
+
+    const RINGS = 13;
     for (let ri = 0; ri <= RINGS; ri++){
       const u  = ri/RINGS, th = u * Math.PI * 0.56;
       const st = Math.sin(th), ct = Math.cos(th);
       const rr = J.r * st * rs;
       const yy = by + J.r * ct * 0.80 * ys;
-      const segs = Math.max(10, ((34 * st) | 0) + 10);
+      const segs = Math.max(10, ((32 * st) | 0) + 10);
       for (let si = 0; si < segs; si++){
         const phi = si/segs * Math.PI*2;
         const frill = 1 + Math.sin(phi*7 + t*2.2 + J.ph) * 0.05 * u;
@@ -345,8 +398,8 @@ function drawJellyfish(t){
       const phi = k/9 * Math.PI*2 + J.ph*0.3;
       const cph = Math.cos(phi), sph = Math.sin(phi);
       const r0 = J.r*0.82*rs, len = J.r*2.4;
-      for (let s = 0; s <= 24; s++){
-        const v = s/24;
+      for (let s = 0; s <= 22; s++){
+        const v = s/22;
         const sway = Math.sin(v*3.4 - t*2.1 + J.ph + k) * (0.3 + v*1.2);
         splat(bx + (r0 + v*0.5 + sway*0.55)*cph, by - v*len,
               bz + (r0 + v*0.5 + sway*0.55)*sph, 0.44*(1 - v*0.7), false);
@@ -355,34 +408,269 @@ function drawJellyfish(t){
   }
 }
 
-/* ── 配角：只留氣泡。
-   水面波光、光柱、深度底色、懸浮微粒都拿掉了 —— 背景全黑，
-   畫面上的每一個字元都屬於某個實體。 ──────────────────── */
+/* ══════════════════════════════════════════════════════════════
+   3. 海床 —— 取樣間距隨距離放大，否則遠處會擠成一團
+   ══════════════════════════════════════════════════════════════ */
+function drawFloor(){
+  for (let z = -12; z > -70; z -= Math.max(0.9, z*z*0.0019)){
+    const half = Math.min(62*spanX, -z * 1.6 * spanX);
+    const step = Math.max(0.65, -z * 0.030);
+    for (let x = -half; x <= half; x += step){
+      // 偽隨機位移：規則晶格在掠射角下會跟字元格打出摩爾紋，打散就變沙粒
+      const j = Math.sin(x*12.9898 + z*78.233) * 43758.5453;
+      const h = floorH(x, z);
+      splat(x + (j - Math.floor(j) - 0.5) * step * 1.6, FLOOR_Y + h, z,
+            0.15 + (h + 4.2) * 0.030, false);
+    }
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   4. 海帶 —— 長葉片，底部固定、越往上擺幅越大
+   ══════════════════════════════════════════════════════════════ */
+// 8 株，高度刻意差很多才自然。
+// frac 是「佔該深度可見半寬的比例」而不是固定的世界座標 —— 每株深度不同，
+// 淺處的可見寬度比深處窄很多，用固定 x 的話淺的那幾株會整株落在畫面外，
+// 左右的分佈就會失衡。用比例擺才能保證真的橫跨整個寬度（雙螢幕也是）。
+const KELP_H = [23, 11, 17, 8, 26, 13, 20, 10];
+const KELP = KELP_H.map((h, i) => ({
+  frac: (-1 + 2*(i + 0.5)/KELP_H.length) * 0.92   // -0.805 … +0.805，平均分佈
+        + Math.sin(i*2.7) * 0.045,                 // 再錯開一點，不要像柵欄
+  z: -18 - ((i*5) % 7) * 5.5,                      // 深度也錯開
+  h,
+  w: 0.5 + (i % 3) * 0.22,
+  ph: i * 1.37,
+  sp: 0.55 + (i % 4) * 0.16,
+}));
+function drawKelp(t){
+  for (const K of KELP){
+    const bx = K.x * spanX;
+    const by = FLOOR_Y + floorH(K.x, K.z);
+    const NODES = 24;
+    for (let n = 0; n <= NODES; n++){
+      const v = n/NODES;
+      // 擺幅隨高度平方成長：根部幾乎不動，尖端甩得開
+      const sway = Math.sin(t*K.sp + K.ph + v*2.6) * v*v * 3.4;
+      const px = bx + sway;
+      const py = by + v*K.h;
+      const pz = K.z + Math.cos(t*K.sp*0.7 + K.ph)*v*v*1.2;
+      // 葉片有寬度：橫向鋪幾個點，邊緣暗、中間亮
+      for (let b = -2; b <= 2; b++){
+        const o = b/2 * K.w * (1 - v*0.35);
+        splat(px + o*0.9, py, pz + o*0.45,
+              (0.30 + v*0.26) * (1 - Math.abs(b)/3.2), false);
+      }
+    }
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   5. 槌頭鯊 —— 三隻，各自巡游
+   身體是參數曲面：u 繞體軸一圈、v 由尾到吻。擺尾的相位沿體軸
+   傳遞（越靠尾端擺幅越大），頭槌、背鰭、胸鰭、歪尾另外加。
+   ══════════════════════════════════════════════════════════════ */
+// rangeX 刻意開得比可見寬度大 —— 畫面在該深度大約只看得到 spanX×38 的
+// 半寬，所以牠們會真的游出畫面再繞回來。
+// yAmp 也開大：從貼近海床一路到水面波紋之上都能去。只有剛好停在相機
+// 高度（y = -3）時頭槌才會變成側面的一條線，那只佔整個行程的一小段。
+const SHARKS = [
+  makeSwimmer({ s:1.00, fs:2.0, speed:6.0, agility:0.40, bank:2.2, rise:1.7,
+                rangeX:62, y0: 0.5, yAmp:13.5, zMid:-41, zAmp:19 }),
+  makeSwimmer({ s:0.80, fs:2.3, speed:6.8, agility:0.52, bank:2.0, rise:1.9,
+                rangeX:66, y0:-1.5, yAmp:13.0, zMid:-46, zAmp:18 }),
+  makeSwimmer({ s:0.62, fs:2.6, speed:7.6, agility:0.66, bank:1.8, rise:2.1,
+                rangeX:56, y0: 1.5, yAmp:12.5, zMid:-38, zAmp:16 }),
+];
+let _SP = null;
+
+const SH_L = 12, SH_R = 1.15;
+
+function sharkSway(a, t){                       // 體軸擺動，尾端最大
+  const P = _SP;
+  return Math.sin(t*P.fs - a*3.2) * (1-a)*(1-a) * 2.0 * P.s;
+}
+function sharkRad(a){                           // 紡錘形剖面，最粗在前三分之一
+  return SH_R * _SP.s * Math.pow(Math.sin(Math.PI * Math.pow(a, 0.86)), 0.62) * (0.52 + 0.48*a);
+}
+function sharkLocal(u, v, t, out){
+  const a = v, ang = u * Math.PI * 2;
+  const rad = sharkRad(a);
+  out[0] = sharkSway(a, t) + rad * Math.cos(ang);
+  out[1] = rad * 0.92 * Math.sin(ang);
+  out[2] = (a - 0.5) * SH_L * _SP.s;
+  out[3] = rad;
+  return out;
+}
+
+function drawSharks(t){
+  for (const P of SHARKS){
+    _SP = P;
+    const s = P.s, L = SH_L * s;
+    const place = makePlacer(P.x, P.y, P.z, P.yaw, P.roll, P.pitch);
+    const o = [0,0,0,0];
+
+    // 身體
+    const US = 26, VS = Math.round(44*s) + 10;
+    for (let j = 0; j <= VS; j++){
+      const a = j/VS;
+      for (let i = 0; i < US; i++){
+        const u = i/US;
+        const nd = ndotl(sharkLocal, u, a, t, o, 0.02, 0.012);
+        place(o[0], o[1], o[2], _w);
+        // 鯊魚是背深腹白 —— 上半暗、下半亮，輪廓才讀得出來
+        const belly = Math.max(0, -Math.sin(u*Math.PI*2));
+        splat(_w[0], _w[1], _w[2], 0.30 + nd*0.34 + belly*0.34, true);
+      }
+    }
+
+    const noseZ = L*0.5, tailZ = -L*0.5;
+
+    // 頭槌（cephalofoil）—— 槌頭鯊最關鍵的辨識特徵，所以取樣加密、
+    // 分出上下表面與前緣，亮度也拉高，讓 T 字輪廓一眼就看得出來。
+    const HW = 2.45*s, HD = 1.05*s, HT = 0.32*s;
+    const hsw = sharkSway(1, t);
+    const droopAt = q => -0.55*s * q*q;        // 兩端微微下垂，側看也還有輪廓
+    for (let i = -22; i <= 22; i++){
+      const q = i/22, aq = Math.abs(q);
+      const front = noseZ + HD*(1 - 0.38*q*q);       // 前緣中央微凹
+      const dy = droopAt(q);
+      const th = HT * (1 - 0.30*aq);
+      for (let k = 0; k <= 7; k++){
+        const zz = front - k/7 * HD*2.1;
+        place(hsw + q*HW, dy + th, zz, _w);          // 上表面：朝上受光，最亮
+        splat(_w[0], _w[1], _w[2], 0.88, true);
+        place(hsw + q*HW, dy,      zz, _w);          // 側緣
+        splat(_w[0], _w[1], _w[2], 0.60, true);
+        place(hsw + q*HW, dy - th, zz, _w);          // 下表面：背光
+        splat(_w[0], _w[1], _w[2], 0.38, true);
+      }
+      // 前緣再描一條更亮的，T 字的橫槓才不會糊進身體
+      place(hsw + q*HW, dy, front, _w);
+      splat(_w[0], _w[1], _w[2], 0.98, true);
+    }
+    // 眼睛長在左右兩端，畫成一小團才看得到
+    for (const side of [-1, 1]){
+      const dy = droopAt(side);
+      for (let e = 0; e < 6; e++){
+        const a2 = e/6 * Math.PI*2;
+        place(hsw + side*HW*1.04 + Math.cos(a2)*0.18*s, dy + Math.sin(a2)*0.18*s,
+              noseZ + HD*0.3, _w);
+        splat(_w[0], _w[1], _w[2], 1.0, true);
+      }
+    }
+
+    // 背鰭：槌頭鯊的背鰭特別高
+    const FH = 3.4*s;
+    for (let h = 0; h <= 16; h++){
+      const q = h/16, aD = 0.44;
+      for (let k = -1; k <= 1; k++)
+        { place(sharkSway(aD,t) + k*0.10*s, sharkRad(aD)*0.85 + q*FH,
+                (aD-0.5)*L - q*FH*0.62, _w);
+          splat(_w[0], _w[1], _w[2], 0.78 - q*0.18, q < 0.6); }
+    }
+    // 第二背鰭（小）
+    for (let h = 0; h <= 7; h++){
+      const q = h/7, aD = 0.13;
+      place(sharkSway(aD,t), sharkRad(aD)*0.8 + q*0.95*s, (aD-0.5)*L - q*0.7*s, _w);
+      splat(_w[0], _w[1], _w[2], 0.70, false);
+    }
+
+    // 胸鰭：往外下方張開
+    for (const side of [-1, 1])
+      for (let q = 0; q <= 11; q++){
+        const d = q/11, aP = 0.70, rd = sharkRad(aP);
+        for (let c = -2; c <= 2; c++){
+          const chord = c/2 * 0.9*s * (1 - d*0.75);
+          place(sharkSway(aP,t) + side*(rd*0.75 + d*3.1*s), -rd*0.35 - d*1.25*s,
+                (aP-0.5)*L - d*1.5*s + chord, _w);
+          splat(_w[0], _w[1], _w[2], 0.76 - d*0.14, d < 0.6);
+        }
+      }
+
+    // 歪尾：上葉長、下葉短
+    const sw = sharkSway(0, t);
+    for (let q = 0; q <= 18; q++){
+      const d = q/18;
+      for (let c = -1; c <= 1; c++){
+        place(sw + c*0.10*s, d*4.2*s, tailZ - d*3.0*s, _w);       // 上葉
+        splat(_w[0], _w[1], _w[2], 0.80 - d*0.22, d < 0.5);
+      }
+      if (d < 0.62){
+        place(sw, -d*2.4*s, tailZ - d*1.5*s, _w);                 // 下葉
+        splat(_w[0], _w[1], _w[2], 0.74 - d*0.18, false);
+      }
+    }
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   8. 氣泡
+   ══════════════════════════════════════════════════════════════ */
 const BUB = [];
-// y 從 -6 起跳：再低就掉到相機視錐（下緣約 -3 度）外面，白畫
-for (let i = 0; i < 120; i++)
-  BUB.push({ x:(Math.random()-.5)*50, y:-6+Math.random()*26, z:-10-Math.random()*40,
+for (let i = 0; i < 150; i++)
+  BUB.push({ x:(Math.random()-.5)*120, y:-20+Math.random()*40, z:-10-Math.random()*44,
              v:1.5+Math.random()*3, w:Math.random()*6.28, a:.25+Math.random()*.8 });
 
 function drawBubbles(t, dt){
   for (const b of BUB){
     b.y += b.v*dt;
-    if (b.y > 20){ b.y = -6; b.x = (Math.random()-.5)*50; b.z = -10-Math.random()*40; }
-    splat(b.x + Math.sin(t*2.4+b.w)*b.a, b.y, b.z, 0.92, b.a > .75);
+    if (b.y > 22){ b.y = -20; b.x = (Math.random()-.5)*120; b.z = -10-Math.random()*44; }
+    splat(b.x*spanX + Math.sin(t*2.4+b.w)*b.a, b.y, b.z, 0.92, b.a > .75);
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   9. 背景：水面波紋 + 光影
+   逐格做 4 次 sin 在雙螢幕上太貴（4 萬格 × 4 次），所以：
+     · 深度底色只跟 v 有關 → 每列算一次，resize 時就建好
+     · 波紋只跟 u 有關     → 每禎建一張逐行的表
+     · 光柱是 (u,v) 的線性組合 → 查一張預先算好的週期表
+   ══════════════════════════════════════════════════════════════ */
+const RAY_N = 1024, RAY_LUT = new Float32Array(RAY_N);
+for (let i = 0; i < RAY_N; i++){
+  const s = Math.sin(i / RAY_N * Math.PI * 2);
+  RAY_LUT[i] = Math.pow(Math.max(0, s), 16);   // 指數越高＝光柱越窄
+}
+const INV_TAU = 1 / (Math.PI * 2);
+
+function background(t){
+  const phase = t * 0.10;
+  for (let i = 0; i < COLS; i++){
+    const u = i/COLS;
+    const wave = Math.sin(u*21 + t*1.9)*0.5 + Math.sin(u*9 - t*1.3)*0.5;
+    colWave[i] = wave > 0 ? wave*wave*wave * 0.50 : 0;
+  }
+  for (let j = 0; j < ROWS; j++){
+    const v = j/ROWS;
+    const depth = rowDepth[j];
+    const surf  = v < 1/12 ? 1 - v*12 : 0;     // 波紋只佔最上面約 8% 的列
+    // 光柱的長度：在畫面 42% 高度就收乾淨，不會一路拖到底部。
+    // 平方是為了讓末端柔和收掉，而不是硬生生被切斷。
+    const f  = v < 0.42 ? 1 - v/0.42 : 0;
+    const d1 = f * f;
+    const rowB  = j*COLS;
+    const base  = v*2.0 + phase;
+    for (let i = 0; i < COLS; i++){
+      // 用 & (RAY_N-1) 取餘數：RAY_N 是 2 的冪，負數也會落在合法索引內。
+      // 寫成 (s - (s|0)) 的話 s 為負時索引會變負，查出 undefined → 整張 lbuf 變 NaN。
+      const s = (base + (i/COLS)*8.5) * INV_TAU;
+      const ray = RAY_LUT[(s * RAY_N) & (RAY_N - 1)] * d1 * 0.13;
+      const k = rowB + i;
+      if (zbuf[k] === Infinity) lbuf[k] = depth + ray + surf*colWave[i];
+      else                      lbuf[k] += ray * 0.30;   // 光斑掃過生物身上
+    }
   }
 }
 
 /* ── 輸出 ───────────────────────────────────────────────── */
-let depthOnly = false, dither = true;
 function render(){
   let w = 0;
   for (let j = 0; j < ROWS; j++){
     const rowB = j*COLS;
     for (let i = 0; i < COLS; i++){
-      const k = rowB + i;
-      let L = depthOnly ? (zbuf[k] === Infinity ? 0 : Math.max(0, 1 - zbuf[k]/60)) : lbuf[k];
-      // 抖動只能加在本來就有東西的地方，否則全黑背景會變棋盤格雜點
-      if (dither && L > 0.06) L += ((i ^ j) & 1) ? 0.016 : -0.016;
+      // 不做抖動：海床那種大片接近均勻亮度的區域，抖動會讓相鄰格子
+      // 一直跨過字元門檻，變成肉眼看得見的棋盤紋。
+      let L = lbuf[rowB + i];
       if (L < 0) L = 0; else if (L > 1) L = 1;
       codes[w++] = RAMP.charCodeAt((L*RMAX + 0.5) | 0);
     }
@@ -394,77 +682,37 @@ function render(){
   pre.textContent = out;
 }
 
-/* ── 鏡頭模式：0 全景 / 1 蝠鱝 / 2 水母 ─────────────────── */
-let mode = 0;
-const MODE_NAME = ["全景", "蝠鱝", "水母"];
-
-function aimAt(p, height){
-  // 要讓目標落在畫面中央：先解 yaw 使 rx=0，再解 pitch 使 ry=0
-  const camY = p.y - height;
-  const dx = p.x - cam.x, dy = height, dz = p.z - cam.z;
-  const yaw = Math.atan2(dx, -dz);
-  const hz  = -dx * Math.sin(yaw) + dz * Math.cos(yaw);   // yaw 之後的水平距離（負值）
-  return { y: camY, yaw, pitch: Math.atan(dy / (hz || -1)) };
-}
-
 /* ── 主迴圈 ─────────────────────────────────────────────── */
-let paused = false, last = performance.now(), t = 0, frames = 0, fpsLast = last;
+let last = performance.now(), t = 0;
 
 function frame(now){
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last)/1000);
   last = now;
-  if (!paused) t += dt;
+  t += dt;
 
-  // 閒置超過 4 秒就接手鏡頭，讓它自己緩慢漂移（當桌布時不會有人動滑鼠）
-  idle += dt;
-  const auto = idle > 4;
-  if (auto) document.body.classList.add("idle");
-  const tx = auto ? 0.5 + Math.sin(t*0.07)        * 0.26 : mx;
-  const ty = auto ? 0.5 + Math.sin(t*0.051 + 1.3) * 0.18 : my;
-
-  cx += (tx - cx)*0.055;
-  cy += (ty - cy)*0.055;
-
-  let want;
-  if (mode === 1)      want = aimAt(mantaPos, 19);
-  else if (mode === 2) want = aimAt(jellyPos,  9);
-  else                 want = { y:-7, yaw:0, pitch:-0.70 };
-
-  cam.y     += (want.y     - cam.y) * 0.05;
-  cam.yaw   += (want.yaw   + (cx-.5)*0.42 - cam.yaw)   * 0.06;
-  cam.pitch += (want.pitch - (cy-.5)*0.30 - cam.pitch) * 0.06;
-  cam.x     += ((cx-.5)*7 - cam.x) * 0.06;
+  // 鏡頭自己緩慢漂移（桌布上不會有人動滑鼠），兩組不同週期不會看出循環
+  cam.yaw   = Math.sin(t*0.037)        * 0.13;
+  cam.pitch = -0.17 + Math.sin(t*0.029 + 1.1) * 0.05;
+  cam.x     = Math.sin(t*0.023 + 2.2)  * 5 * spanX;
 
   sy = Math.sin(cam.yaw);   cyw = Math.cos(cam.yaw);
   sp = Math.sin(cam.pitch); cp  = Math.cos(cam.pitch);
 
+  stepSwimmers(dt);
+
   zbuf.fill(Infinity); lbuf.fill(0);
 
+  drawFloor();
+  drawKelp(t);
+  drawSharks(t);
   drawJellyfish(t);
   drawMantas(t);
-  drawBubbles(t, paused ? 0 : dt);
+  drawBubbles(t, dt);
+  background(t);
   render();
-
-  frames++;
-  if (now - fpsLast > 500){
-    const fps = Math.round(frames*1000/(now - fpsLast));
-    frames = 0; fpsLast = now;
-    stat.innerHTML = `鏡頭：<b>${MODE_NAME[mode]}</b><br>`
-      + `<b>${COLS}×${ROWS}</b> 格 · <b>${(COLS*ROWS).toLocaleString()}</b> 字元/禎 · <b>${fps}</b> fps`;
-  }
 }
 requestAnimationFrame(frame);
-
-addEventListener("keydown", e => {
-  if (e.code === "Space"){ paused = !paused; e.preventDefault(); return; }
-  if (e.key >= "0" && e.key <= "2"){ mode = +e.key; return; }
-  const k = e.key.toLowerCase();
-  if (k === "c"){ rampIdx = (rampIdx+1) % RAMPS.length; RAMP = RAMPS[rampIdx]; RMAX = RAMP.length-1; }
-  if (k === "d") depthOnly = !depthOnly;
-  if (k === "w") dither = !dither;
-  if (k === "h") help.classList.toggle("hidden");
-});
 
 })();
 </script>
